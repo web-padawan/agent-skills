@@ -1,6 +1,5 @@
-# owner.sh: sourced by review-plan.sh, diff-facts.sh and pr-screen.sh. The owner of a
-# repository, and the owner directory that holds its fact packs (facts/*.sh), its
-# screening config (screening.json) and its rules (rules.md).
+# owner.sh: sourced by diff-facts.sh. The owner of a repository, and the owner directory
+# that holds its fact packs (facts/*.sh) and its rules (rules.md).
 #
 # Reads: REVIEW_SKILLS_CONFIG_DIR, XDG_CONFIG_HOME, HOME
 # Sets: none

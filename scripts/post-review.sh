@@ -5,7 +5,7 @@
 #
 # Usage:
 #   post-review.sh [--pr <number-or-url>] --head <sha> --findings <file.json> [--summary <file.md>]
-#                  [--body-only] [--dry-run]
+#                  [--dry-run]
 #
 # <file.json>: the frozen list of triage (references/review-rules.md §5), one object per finding:
 #   {"findings": [{"file": "path/in/diff", "line": 42, "message": "**issue (logic, blocking):** ...",
@@ -33,11 +33,6 @@
 # so the author gets one notification, not one per finding (the same flow as the
 # upstream vaadin/github-actions code-review action).
 #
-# --body-only puts every finding in the review body, blocking first, each under its
-# `file:line`. It is the one-comment rendering for a fork PR (the Present step of pr-review):
-# the author gets one list to work through, and no new thread is opened. A reply still goes
-# into its thread.
-#
 # A line finding must sit on a line of a hunk of the PR diff, context lines included.
 # GitHub moves a thread on any other line to the file, so the script refuses the batch
 # before anything posts, also in a dry run. Re-anchor such a finding, or set
@@ -45,8 +40,8 @@
 # large file) is not checked.
 #
 # A line finding within two lines of an existing thread root on the same file is
-# skipped and listed. Triage the thread first (references/review-rules.md §5), then reply into it with
-# `post-comment.sh --reply <id>`, or set "allow_nearby": true when the claim is genuinely different.
+# skipped and listed. Triage the thread first (references/review-rules.md §5), then set `dup`
+# on the finding, or set "allow_nearby": true when the claim is genuinely different.
 #
 # The :robot: AI-generated prefix opens the body and every thread.
 #
@@ -60,7 +55,6 @@ FINDINGS=""
 SUMMARY=""
 REVIEWED_HEAD=""
 DRY_RUN=false
-BODY_ONLY=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -69,7 +63,6 @@ while [[ $# -gt 0 ]]; do
     --findings) FINDINGS="${2:?--findings requires a value}"; shift 2 ;;
     --summary) SUMMARY="${2:?--summary requires a value}"; shift 2 ;;
     --dry-run) DRY_RUN=true; shift ;;
-    --body-only) BODY_ONLY=true; shift ;;
     --help|-h) sed -n '2,/^set -euo pipefail$/{/^set /d;p;}' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -129,7 +122,7 @@ done
 # thread), `confirms` (agreement, never a comment), `status` (not postable).
 DISP=()
 POSTABLE=0
-NEED_REVIEW=false   # a pending review: a new thread outside --body-only, or any reply
+NEED_REVIEW=false   # a pending review: a new thread, or any reply
 for ((i = 0; i < N; i++)); do
   status=$(field "$i" status); dup_verdict=$(field "$i" dup.verdict)
   d=thread
@@ -139,7 +132,7 @@ for ((i = 0; i < N; i++)); do
   fi
   DISP[i]=$d
   case "$d" in
-    thread) POSTABLE=$((POSTABLE + 1)); [ "$BODY_ONLY" = true ] || NEED_REVIEW=true ;;
+    thread) POSTABLE=$((POSTABLE + 1)); NEED_REVIEW=true ;;
     reply) POSTABLE=$((POSTABLE + 1)); NEED_REVIEW=true ;;
   esac
 done
@@ -195,38 +188,36 @@ ROOTS=$(gh api "repos/$REPO_SLUG/pulls/$PR_NUMBER/comments" --paginate \
 # ── Every line anchor sits in a hunk of the PR diff ──────────────────
 # GitHub takes a line thread only on a line of a diff hunk. On any other line, the thread
 # moves to the file, and the author reads an anchor that the review did not mean.
-if [ "$BODY_ONLY" != true ]; then
-  HUNKS=$(gh api "repos/$REPO_SLUG/pulls/$PR_NUMBER/files" --paginate --jq '
-    .[] | .filename as $f
-    | if .patch == null then "\($f)\t-\t-"
-      else .patch | [scan("@@ -[0-9]+(?:,[0-9]+)? \\+([0-9]+)(?:,([0-9]+))? @@")][] | "\($f)\t\(.[0])\t\(.[1] // "1")"
-      end' 2>/dev/null) || HUNKS=""
-  if [ -z "$HUNKS" ]; then
-    echo "warn: could not read the diff hunks of the PR, so the line anchors are not checked" >&2
-  else
-    OUTSIDE=""
-    for ((i = 0; i < N; i++)); do
-      [ "${DISP[i]}" = thread ] || continue
-      [ "$(field "$i" summary_only)" = true ] && continue
-      file=$(field "$i" file); line=$(field "$i" line)
-      [ -n "$file" ] && [ -n "$line" ] || continue
-      where_in=$(printf '%s\n' "$HUNKS" | awk -F'\t' -v p="$file" -v l="$line" '
-        $1 == p {
-          seen = 1
-          if ($2 == "-") { ok = 1; exit }
-          if ($3 > 0 && l >= $2 && l < $2 + $3) { ok = 1; exit }
-          if ($3 > 0) r = r (r == "" ? "" : ", ") $2 "-" ($2 + $3 - 1)
-        }
-        END { if (ok) print "ok"; else if (!seen) print "in no file of the diff"; else print "outside the hunks (" r ")" }')
-      [ "$where_in" = ok ] || OUTSIDE="$OUTSIDE  finding $i: $file:$line is $where_in
+HUNKS=$(gh api "repos/$REPO_SLUG/pulls/$PR_NUMBER/files" --paginate --jq '
+  .[] | .filename as $f
+  | if .patch == null then "\($f)\t-\t-"
+    else .patch | [scan("@@ -[0-9]+(?:,[0-9]+)? \\+([0-9]+)(?:,([0-9]+))? @@")][] | "\($f)\t\(.[0])\t\(.[1] // "1")"
+    end' 2>/dev/null) || HUNKS=""
+if [ -z "$HUNKS" ]; then
+  echo "warn: could not read the diff hunks of the PR, so the line anchors are not checked" >&2
+else
+  OUTSIDE=""
+  for ((i = 0; i < N; i++)); do
+    [ "${DISP[i]}" = thread ] || continue
+    [ "$(field "$i" summary_only)" = true ] && continue
+    file=$(field "$i" file); line=$(field "$i" line)
+    [ -n "$file" ] && [ -n "$line" ] || continue
+    where_in=$(printf '%s\n' "$HUNKS" | awk -F'\t' -v p="$file" -v l="$line" '
+      $1 == p {
+        seen = 1
+        if ($2 == "-") { ok = 1; exit }
+        if ($3 > 0 && l >= $2 && l < $2 + $3) { ok = 1; exit }
+        if ($3 > 0) r = r (r == "" ? "" : ", ") $2 "-" ($2 + $3 - 1)
+      }
+      END { if (ok) print "ok"; else if (!seen) print "in no file of the diff"; else print "outside the hunks (" r ")" }')
+    [ "$where_in" = ok ] || OUTSIDE="$OUTSIDE  finding $i: $file:$line is $where_in
 "
-    done
-    if [ -n "$OUTSIDE" ]; then
-      echo "error: GitHub would move these line anchors to the file:" >&2
-      printf '%s' "$OUTSIDE" >&2
-      echo "re-anchor each one on a line of a hunk, or set \"summary_only\": true (references/review-rules.md §5); nothing posted" >&2
-      exit 2
-    fi
+  done
+  if [ -n "$OUTSIDE" ]; then
+    echo "error: GitHub would move these line anchors to the file:" >&2
+    printf '%s' "$OUTSIDE" >&2
+    echo "re-anchor each one on a line of a hunk, or set \"summary_only\": true (references/review-rules.md §5); nothing posted" >&2
+    exit 2
   fi
 fi
 
@@ -244,7 +235,7 @@ M_ADD_PENDING='mutation($prId:ID!){addPullRequestReview(input:{pullRequestId:$pr
 M_LINE='mutation($reviewId:ID!,$path:String!,$line:Int!,$body:String!){addPullRequestReviewThread(input:{pullRequestReviewId:$reviewId,path:$path,line:$line,side:RIGHT,subjectType:LINE,body:$body}){thread{id comments(first:1){nodes{url}}}}}'
 M_FILE='mutation($reviewId:ID!,$path:String!,$body:String!){addPullRequestReviewThread(input:{pullRequestReviewId:$reviewId,path:$path,subjectType:FILE,body:$body}){thread{id comments(first:1){nodes{url}}}}}'
 M_SUBMIT='mutation($reviewId:ID!,$body:String!){submitPullRequestReview(input:{pullRequestReviewId:$reviewId,event:COMMENT,body:$body}){pullRequestReview{url}}}'
-M_BODY_ONLY='mutation($prId:ID!,$body:String!){addPullRequestReview(input:{pullRequestId:$prId,event:COMMENT,body:$body}){pullRequestReview{url}}}'
+M_BODY_REVIEW='mutation($prId:ID!,$body:String!){addPullRequestReview(input:{pullRequestId:$prId,event:COMMENT,body:$body}){pullRequestReview{url}}}'
 M_REPLY='mutation($reviewId:ID!,$threadId:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewId:$reviewId,pullRequestReviewThreadId:$threadId,body:$body}){comment{url}}}'
 Q_THREADS='query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{id comments(first:100){nodes{databaseId}}}}}}}'
 
@@ -288,7 +279,7 @@ census() {
   printf '%s\n' "$1" | awk '
     NF { n[$1]++; if ($2 == "blocking") b[$1]++ }
     END {
-      k = split("issue suggestion todo question chore nitpick thought", order, " ")
+      k = split("issue question chore note", order, " ")
       for (i = 1; i <= k; i++) seen[order[i]] = 1
       for (w in n) if (!(w in seen)) order[++k] = w
       for (i = 1; i <= k; i++) {
@@ -333,18 +324,7 @@ BODY_N=0
 SKIPPED=0
 LISTED=0
 ORDER=""
-if [ "$BODY_ONLY" = true ]; then
-  # Blocking findings first, then the rest, each group in the order of the file.
-  for ((i = 0; i < N; i++)); do
-    first=$(field "$i" message | head -1)
-    [[ "$first" =~ $BLOCKING_RE ]] && ORDER="$ORDER $i"
-  done
-  for ((i = 0; i < N; i++)); do
-    case " $ORDER " in *" $i "*) ;; *) ORDER="$ORDER $i" ;; esac
-  done
-else
-  for ((i = 0; i < N; i++)); do ORDER="$ORDER $i"; done
-fi
+for ((i = 0; i < N; i++)); do ORDER="$ORDER $i"; done
 for i in $ORDER; do
   msg=$(field "$i" message)
   file=$(field "$i" file)
@@ -362,7 +342,7 @@ for i in $ORDER; do
     status) echo "skipped: $where (status $status)"; LISTED=$((LISTED + 1)); continue ;;
   esac
 
-  if [ "${DISP[i]}" = thread ] && [ "$BODY_ONLY" != true ] && [ -n "$file" ] && [ -n "$line" ] && [ "$allow" != true ]; then
+  if [ "${DISP[i]}" = thread ] && [ -n "$file" ] && [ -n "$line" ] && [ "$allow" != true ]; then
     near=$(nearby "$file" "$line")
     if [ -n "$near" ]; then
       echo "skipped: $where (existing thread ${near% } — triage it first: verify its claim, then set dup on the finding, references/review-rules.md §5)"
@@ -396,7 +376,7 @@ $msg"
 $msg"
     continue
   fi
-  if [ "$BODY_ONLY" = true ] || [ "$(field "$i" summary_only)" = true ]; then
+  if [ "$(field "$i" summary_only)" = true ]; then
     file=""; line=""
   fi
   if [ "$DRY_RUN" = true ] && [ -n "$file" ]; then
@@ -418,7 +398,7 @@ $msg"
       echo "file: $where${THREAD_URL:+ $THREAD_URL}"; INLINE=$((INLINE + 1)); continue
     fi
   fi
-  if [ "$BODY_ONLY" = true ]; then echo "body: $where (--body-only)"; else echo "body: $where"; fi
+  echo "body: $where"
   BODY_N=$((BODY_N + 1))
   loc=""
   [ "$where" != "(no anchor)" ] && loc="**\`$where\`**
@@ -439,9 +419,7 @@ if [ "$POSTED" -eq 0 ]; then
   OVERVIEW="Reviewed \`${REVIEWED_HEAD:0:7}\`. Nothing to flag."
 else
   OVERVIEW="Reviewed \`${REVIEWED_HEAD:0:7}\` and left $POSTED comment$([ "$POSTED" -eq 1 ] || echo s): $(census "$KINDS")."
-  if [ "$BODY_ONLY" = true ]; then
-    OVERVIEW="Reviewed \`${REVIEWED_HEAD:0:7}\`: $(census "$KINDS"). Each point is below, blocking first."
-  elif [ "$BODY_N" -eq 1 ]; then
+  if [ "$BODY_N" -eq 1 ]; then
     OVERVIEW="$OVERVIEW One of them is below, in this body."
   elif [ "$BODY_N" -gt 1 ]; then
     OVERVIEW="$OVERVIEW $BODY_N of them are below, in this body."
@@ -465,7 +443,7 @@ if [ -n "$REVIEW_ID" ]; then
   URL=$(gh api graphql -f query="$M_SUBMIT" -f reviewId="$REVIEW_ID" -f body="$BODY" \
     --jq '.data.submitPullRequestReview.pullRequestReview.url' 2>/dev/null || true)
 else
-  URL=$(gh api graphql -f query="$M_BODY_ONLY" -f prId="$PR_ID" -f body="$BODY" \
+  URL=$(gh api graphql -f query="$M_BODY_REVIEW" -f prId="$PR_ID" -f body="$BODY" \
     --jq '.data.addPullRequestReview.pullRequestReview.url' 2>/dev/null || true)
 fi
 [ -n "$URL" ] || { echo "error: could not submit the review" >&2; exit 1; }

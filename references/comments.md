@@ -4,8 +4,7 @@ This file holds the one policy for every skill and agent in this plugin that jud
 comment. The code pass of the review pipeline reports against it. The `comment-cleanup` skill
 edits against it. Edit the block below. Never edit a copy of it.
 
-`scripts/review-plan.sh` copies the block into the context file of a review whose diff
-touches a comment. The `comment-cleanup` skill reads this file directly.
+The code pass and the `comment-cleanup` skill read this file directly.
 
 <!-- block:comment-policy -->
 Judge each comment that the diff ADDS. Give it one of three verdicts. DROP deletes the

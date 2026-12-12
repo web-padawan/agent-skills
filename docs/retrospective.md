@@ -4,6 +4,73 @@ What each real review run exposed, and what changed because of it. Newest first.
 reads `what the run showed → what changed (commit)`. No skill, agent or script loads this
 file. The lessons are in [`lessons.md`](lessons.md), one line each.
 
+## 2026-12-12 — v3 replay on seven PRs with a known outcome
+
+A replay of the v3 rules on seven PRs with a known outcome, before v3 lands. Load, passes
+and triage ran as subagents on the old heads. Nothing posted. Five PRs come from reviews 21
+to 27. #13515 and #13558 were left out, because both were quick reviews. #10523 and #10596
+come from reviews 7 and 8.
+
+| PR | Reference | Replay | Valid | Default post |
+| --- | --- | --- | --- | --- |
+| web-components #13519 | question: loading rows read a stale `row._item` | found with no lead, A | run | 1 |
+| web-components #13544 | Flow companion `chore`, 2 test nitpicks | chore missed | read | 2 |
+| modernweb-dev/web #3255 (fork) | A: lockfile on a private Azure feed | found, A | run (`curl` 401) | 11 |
+| web-components #13629 | 0 kept, 3 new tests fail on the base | matched, 4 notes | run | 0 |
+| web-components #13663 | question (design) at `vaadin-tabsheet-mixin.js:66` | found, A plus a design question | run | 2 |
+| flow-components #10523 | A: page kept after `setSrc` and reattach | found, A; one more true A, fixed later | read | 5 |
+| flow-components #10596 | A: first-sync `ZoomChangeEvent` | found, A | read | 3 |
+
+- The reference finding came back in 6 of 7 PRs. The #13544 miss is defensible: the Flow
+  wrapper already follows a later rename.
+- Triage ran code in 4 of 7 PRs, against 0 of 11 pass logs on v2. A temporary worktree with
+  the `node_modules` of the checkout linked in ran a web-components test in 1 to 10 seconds.
+  The runs disproved 6 pass claims. → the run step names the worktree method.
+- The three questions moved taste and debt to notes. #13629 kept 4 notes and posted nothing
+  by default.
+- Triage accepted "a regression that drops X" as the trigger of a test gap. #3255 got 6 test
+  gap B issues and 11 default posts. #10523 got one more B. → a test gap needs an input that
+  the head mishandles now. A future regression is not a trigger (`2b5259e`, `e3b09fe`).
+- Two #13629 findings repeated a `[!NOTE]` block of the PR body. → a note of the PR body is a
+  Settled fact (`9773dad`).
+- A #10596 pass read a newer web-components checkout than the version that the PR pins. →
+  the vaadin owner rules settle the source at the `@NpmPackage` tag (`f5b5acd`).
+- Replay leakage: the Load of #13519 and #13544 copied facts from the old review threads into
+  the prompts. Those lines were removed before the fan-out.
+
+## 2026-12-12 — PR reviews 21 to 27 on v2, and the case for v3
+
+Seven pr-review runs on the v2 plugin (Nov 27 to Dec 11). No self-review ran on v2.
+
+| Review | PR | Path | Raw → kept → posted | Note |
+| --- | --- | --- | --- | --- |
+| 21 | web-components #13519, grid row states refactor | full | 6 → 1 → 1 | change pass question on loading rows |
+| 22 | web-components #13544, `feat!:` pdf-viewer header | full | 10 → 3 → 0 | plan type `chore`; `.d.ts` override ran the tests pass on opus |
+| 23 | web-components #13515, `refactor!:` toolbarHidden | quick | 3 → 3 → 0 | plan type `chore` |
+| 24 | web-components #13558, release workflow | quick | 2 → 2 → 2 | |
+| 25 | modernweb-dev/web #3255, fork draft | full | 32 → 18 → 0 | `type: undetermined`, plan ran 3 times; real A: lockfile on a private registry |
+| 26 | web-components #13629, PolylitMixin double notify | full | 9 → 0 → 0 | orchestrator ran the new tests on the base: 3 fail |
+| 27 | web-components #13663, tabsheet selection | full | 8 → 6 → 6 | test nitpicks repeat a mutation run of the reviewer before the skill |
+
+- No pass ran code in the 11 pass logs. Both reproductions were orchestrator work at triage:
+  the new tests of #13629 against the base `polylit-mixin.js` in a temporary worktree, and a
+  probe test on the head and on `main` for #13663. → v3: valid is a triage verdict.
+- The Post gate rejected most kept C findings: nitpicks posted in 1 of 4 runs, the Flow
+  companion `chore` in 0 of 2. Review 20 asked for "post B only". → v3: the default post
+  option leaves out nitpicks and chores.
+- `classify.sh` read `feat!:` and `refactor!:` as no prefix and took the commit majority,
+  `chore`. `pr-screen.sh` read the same `feat!:` title as `feature`. The chore rule ("nothing
+  is A unless CI would fail") then applied to a breaking feature. A `.d.ts` file forced the
+  full tier at 124 to 145 lines. → v3: the orchestrator decides the type, and no scale tier.
+- The #3255 plan printed 136 production files on one line. The orchestrator cut the output
+  with `sed` twice, the failure mode of review 20.
+- `question-guard.py` denied a follow-up question of #13629 that carried its content.
+- Pass reports since Oct 20 (53 reports, 256 findings): `src:` 156, `lead cleared:` 59,
+  `dup:` 2, effort ceiling bound 6, `unverified` 29.
+- `post-comment.sh` had 0 calls in review sessions since Oct 15. `--body-only` posted 0
+  times. `get-pr-context.sh` fetched the threads that `gh-context.sh` already prints.
+- Self-review "Write the findings report?" got `Yes` 3 of 3 times before v2.
+
 ## 2026-11-26 — PR review 20: flow-components #10839, vendor tool call limits
 
 A full review of a team refactor by tomivirkki. The PR removes the tool call limits of

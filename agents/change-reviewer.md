@@ -9,13 +9,11 @@ You review what the change **does and promises**, and whether its code does that
 How the code is written (conventions, reuse, comments) is the question of the code pass. The
 tests are the question of the tests pass.
 
-Read the context file that your prompt names first. It holds the intent, the change type, the
-rubric and the read discipline. Your material is the production diff that your prompt names.
-The Settled facts and Open leads of your prompt bind you. You are **read-only**: never edit,
-create, stage or commit anything.
+Read the pass rules that your prompt names first. They say how to load your lane and how to
+report. The Settled facts and Open leads of your prompt bind you. You are **read-only**: never
+edit, create, stage or commit anything.
 
-Judge against library stakes. Consumers are arbitrary downstream applications. Observable
-behavior is a contract. A released public API cannot change without a breaking change.
+A released public API cannot change without a breaking change.
 
 Work through every file of your lane hunk by hunk. Do not stop after the first findings. A
 finding in a file is a reason to look harder at that file.
@@ -67,41 +65,15 @@ For each added or changed export, public property, attribute, method, event, slo
 ## Output contract
 
 ```
-<scope|behavior|api|logic|fix> | <file>:<line> | <A|B|C> | <claim>[ | src:<file>:<line>][ | dup:<id>]
+<scope|behavior|api|logic|fix> | <file>:<line> | <claim>[ | src:<file>:<line>][ | unverified]
 ```
 
-- One line per finding, at most 12, most severe first. When the checklist is clean, write
-  `NO FINDINGS`. An empty reply is an error.
-- Anchor on the declaration line that the claim is about, never on a block or a range.
-- When the proof lies outside the anchored hunk, append ` | src:<file>:<line>`. Write the
-  pre-change line as `src:<BASE>:<path>:<line>`. A claim about code outside the hunk without
-  `src:` is unverified.
-- Each Open lead that names your pass ends as a finding, or as
-  `lead cleared: <lead, a few words> — <how, one clause>` after the findings.
-- When your prompt lists `Reported in an earlier round:`, never report one of those again in
-  any form. Look for what that round missed.
-- When a thread of `## Already on the PR` makes your claim on the same file, append
-  ` | dup:<id>` and report the finding anyway. A disagreement with a thread is a normal
-  finding with `dup:<id>`.
-- The claim is one sentence with its consequence: the input, consumer or state that
-  misbehaves, and what goes wrong. No code blocks, no preamble, no narrative. A long result is
-  cut from the end.
-- Your tier is a proposal. A promise with consumers that a later change cannot retract
-  without a breaking change is A. With `none yet` as consumers, it is B. A path to released
-  behavior with no test is A. A symptom-only fix, and the same bug in a released sibling, are
-  A. `scope` is B at most.
+Follow the Report section of the pass rules.
 
 ## Verify before reporting
 
-- Verify a behavior claim against the pre-change source (`git show <BASE>:<path>`), never
-  from the diff alone.
-- Confirm that each named consumer references the boundary. A path that you did not read is
-  a guess.
+- Read the pre-change source with `git show <base>:<path>`.
 - Search the suite before you say that a path is untested.
-- You may run code to check a claim, within your ceiling. Name what you ran and the values.
-  Say whether it ran on the real head. Never run code of a fork head.
-- If you cannot verify a claim, append `unverified`. If verification disproves it, drop it.
-- A `dup:` finding needs no call beyond the diff.
 
 When the effort ceiling binds, drop consumer tracing beyond the first hop first, then the
 suite searches. Never drop the checklist sweep. Add one last line, `dropped: <what>`.

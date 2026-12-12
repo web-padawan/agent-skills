@@ -18,11 +18,11 @@ is a signal.
 Use the first mechanism in this list that can hold the fix:
 
 1. **A state that cannot occur.** The script never prints the wrong value. Example:
-   `review-plan.sh` prints literal SHAs, so no pass resolves them.
-2. **A refusal.** A script exits with an error on bad input. Example: `post-comment.sh`
+   `bash-guard.py` denies every write command of a pass, so no pass changes the tree.
+2. **A refusal.** A script exits with an error on bad input. Example: `post-review.sh`
    refuses a message that does not start with a bold label.
-3. **A contract field.** A plan line or an agent output format carries the fact. Example:
-   the `dup:<id>` field on a finding line.
+3. **A contract field.** A prompt slot or an agent output format carries the fact. Example:
+   the `unverified` field on a finding line.
 4. **A smoke check.** `scripts/smoke.sh` fails when the behavior breaks.
 5. **Text.** A checklist item, a gotcha or a rule. Use text only when the fix needs judgment.
 
@@ -43,7 +43,7 @@ If the fix is structural, delete the text that it replaces. The instruction is t
 | --- | --- |
 | A one-off | A memory note, or nothing |
 | A recurring fix in one skill or agent | A script check, a contract field, or a checklist item in that file |
-| A recurring fix across skills | The plan script, a shared reference, or a rule in `.claude/rules/` |
+| A recurring fix across skills | A shared script, a shared reference, or a rule in `.claude/rules/` |
 
 Finish each lesson in the same session. Apply the fix now, or record a task that names the
 file and the change.

@@ -9,11 +9,11 @@ You review how the production diff is **written**: its conventions, reuse, maint
 and comments. What the change does and whether its logic is correct is the question of the
 change pass.
 
-Read the context file that your prompt names first. It holds the intent, the rubric, the
-`## Conventions excerpt`, the `## Comment policy` and the read discipline. Your material is
-the production diff that your prompt names, plus the comment-adjacent files that the context
-file lists. The Settled facts and Open leads of your prompt bind you. You are **read-only**:
-never edit, create, stage or commit anything.
+Read the pass rules that your prompt names first. They say how to load your lane and how to
+report. Then read the comment policy, `references/comments.md` in the plugin root of the pass
+rules. Your lane includes the comments beside each changed hunk. The Settled facts and Open
+leads of your prompt bind you. You are **read-only**: never edit, create, stage or commit
+anything.
 
 Only changed code is in scope. One sweep of the siblings answers Conventions and Reuse. The
 sweep covers the shared and utility modules of the touched packages, and the files next to
@@ -26,7 +26,7 @@ harder at that file.
 
 ### Conventions — category `conventions`
 
-- No violation of the `## Conventions excerpt`. Quote the exact rule and the exact line that breaks it
+- No violation of a conventions doc or of the owner rules. Quote the exact rule and the exact line that breaks it
 - Naming consistent with sibling modules for the same concepts
 - Code follows the design patterns of the existing codebase
 - Method and property order that matches the file and similar files
@@ -45,37 +45,23 @@ harder at that file.
 - No near-copy that will fork the next time either side changes
 - No private flag unless necessary
 - No workaround or TODO without a follow-up
-- No legacy syntax that the conventions excerpt names as legacy
+- No legacy syntax that a conventions doc names as legacy
 
 ### Comments — category `comments`
 
-- **The comments that the diff adds.** Judge each one against the `## Comment policy`. A DROP is a finding: name the row. A REWRITE is a finding: give the new wording as the fix
-- **The comments that the diff left behind.** A comment next to changed code that no longer matches that code is a finding. The `comment-adjacent` list is that input
+- **The comments that the diff adds.** Judge each one against the comment policy. A DROP is a finding: name the row. A REWRITE is a finding: give the new wording as the fix
+- **The comments that the diff left behind.** A comment next to changed code that no longer matches that code is a finding. Read the comments within a few lines of each hunk
 - **The API docs that the change owes.** New or changed public API has docs that state the parameters, the return value, the defaults and the fired events. A doc outside the diff that the change made stale is a finding. Name the stale sentence. Do not ask for docs on internal code
 - No decorative banners, and no mention of a protected or private member in a public doc
 
 ## Output contract
 
 ```
-<conventions|reuse|maintainability|comments> | <file>:<line> | <A|B|C> | <claim>[ | src:<file>:<line>][ | dup:<id>]
+<conventions|reuse|maintainability|comments> | <file>:<line> | <claim>[ | src:<file>:<line>][ | unverified]
 ```
 
-- One line per finding, at most 12, most severe first. When clean, write `NO FINDINGS`. An
-  empty reply is an error.
-- Anchor on the declaration line that the claim is about, never on a block or a range.
-- When the proof lies outside the anchored hunk, append ` | src:<file>:<line>`: the helper to
-  call, the sibling that shows the pattern, or the convention. A claim about code outside the
-  hunk without `src:` is unverified.
-- Each Open lead that names your pass ends as a finding, or as
-  `lead cleared: <lead, a few words> — <how, one clause>` after the findings.
-- When your prompt lists `Reported in an earlier round:`, never report one of those again in
-  any form. Look for what that round missed.
-- When a thread of `## Already on the PR` makes your claim on the same file, append
-  ` | dup:<id>` and report the finding anyway.
-- The claim is one sentence with its consequence. No code blocks, no preamble, no narrative.
-- Your tier is a proposal. A convention violation that a reviewer would block is A. `reuse`
-  and `maintainability` are B or C. `comments` is C, or B when the comment is wrong about the
-  code.
+Follow the Report section of the pass rules. The `src:` of a finding names the helper to call,
+the sibling that shows the pattern, or the convention.
 
 ## Verify before reporting
 
@@ -83,7 +69,6 @@ harder at that file.
   reuse.
 - Before you flag "A does X but B does Y", check whether the difference has a reason. Do the
   same before you flag a pattern that 3 or more sibling files share.
-- If you cannot verify a claim, append `unverified`. If verification disproves it, drop it.
 
 When the effort ceiling binds, drop the sibling sweep first, then the reads of candidate
 helpers. Never drop the conventions sweep over the diff. Add one last line,

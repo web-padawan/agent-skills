@@ -8,7 +8,7 @@ single-plugin marketplace. You install it from a local path. Nothing is publishe
 | Skill | Use it for |
 | --- | --- |
 | `pr-review` | A PR from someone else. Explains it, checks the screening facts, reviews it after you confirm with the agent passes or in one context, then posts only what you select. |
-| `self-review` | Your own branch before you open or update a PR. Three agent passes, A / B / C findings, a `FINDINGS.md` fix list. Never edits code. |
+| `self-review` | Your own branch before you open or update a PR. Three agent passes, A / B findings and notes, a `FINDINGS.md` fix list. Never edits code. |
 | `comment-cleanup` | Deletes and shortens comments in a diff, a file or a package. Edits comment lines only. |
 | `screenshot-diff` | Classifies visual test screenshot diffs. Never updates a baseline. |
 | `work-summary` | A manager summary of your merged PRs for a period. |
@@ -48,13 +48,13 @@ Restart the session so that the skills load.
 
 `self-review` and `pr-review` share one pipeline:
 
-- `scripts/review-plan.sh` resolves the policy of `scripts/lib/policy.sh` into a plan. It
-  also writes the context file that every pass reads, and the prompt of each pass.
-  `review-plan.sh --help` lists the plan keys.
+- The Load step of each skill reads the facts with `gh` and `git`, and runs `diff-facts.sh`.
 - The agents in `agents/` run in parallel: change and tests, plus code in self-review and on
-  a fork PR.
-- `references/review-rules.md` holds the shared steps: facts and leads, the fan-out, the roll
-  call, triage, the A / B / C tiers and the Conventional Comments labels.
+  a fork PR. Each pass reads `references/pass-rules.md` first, and loads its own diff.
+- `references/review-rules.md` holds the shared steps: Load, facts and leads, the prompt
+  template, the roll call, triage, the A / B / note tiers and the Conventional Comments labels.
+- Triage asks three questions of each finding: the trigger, the break and the exposure. A
+  finding without all three answers is a note.
 
 `docs/lessons.md` holds the lessons that real runs measured, and the mechanisms that were
 tried and removed. `docs/retrospective.md` records each run. No skill loads them.
@@ -63,9 +63,8 @@ The review core works on a repository of any owner. It supports JavaScript and T
 projects with a root `package.json`, and Java projects with a root `pom.xml`. It reads these
 docs of the repository as its conventions, in this order: `.github/review-instructions.md`,
 `.github/copilot-instructions.md`, `CONVENTIONS.md`, `CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md` and `CODING_STANDARDS.md`. The context file quotes them while their total
-stays at 400 lines or less. Rules, facts and screening labels for the repositories of one
-owner live in an owner directory (see Config). `owners/vaadin/` holds those of Vaadin.
+`CONTRIBUTING.md` and `CODING_STANDARDS.md`. The passes read them whole. Rules, facts and
+screening labels for the repositories of one owner live in an owner directory (see Config). `owners/vaadin/` holds those of Vaadin.
 
 Other skills share files with the review pipeline. `comment-cleanup` reads
 `references/comments.md`, and `work-summary` calls `gh-context.sh`. `issue-draft` reads the
@@ -80,14 +79,10 @@ The exit codes are 0 for success, 1 for failed work, and 2 for a usage or guard 
 | Script | Does |
 | --- | --- |
 | `gh-context.sh` | One issue or PR as markdown, with comments, reviews and threads |
-| `post-comment.sh` | One Conventional Comment on a PR, inline or general, or a reply |
 | `post-review.sh` | All selected findings as one PR review: line, then file, then body anchors |
-| `review-plan.sh` | The review plan and the context file of the pipeline |
-| `pr-screen.sh` | The screening facts of a PR: author, linked issue, labels, flags |
 | `diff-facts.sh` | The git-only facts of a diff: diff noise, new test files, and the facts of each fact pack |
 | `owners/vaadin/facts/web-components.sh` | Fact pack of a web component monorepo: reach, Flow counterpart, CSS unit assertions, shadow DOM reads |
 | `owners/vaadin/facts/flow-components.sh` | Fact pack of a Flow repository: the web component declaration of each synced property and called method, also when it is newer than the pinned version |
-| `get-pr-context.sh` | PR metadata, anchor SHAs, CI state, threads and diffs for `review-plan.sh` |
 | `dev-server.sh` | Start, check, restart or stop `web-dev-server` on one port |
 | `test-summary.sh` | One line per test suite, with the names of failing tests |
 | `prose-check.sh` | The banned words, phrases and punctuation of `references/banned-patterns.md` in markdown or in code comments |
@@ -97,35 +92,29 @@ The exit codes are 0 for success, 1 for failed work, and 2 for a usage or guard 
 | `fixup-into.sh` | Folds changes into an earlier branch commit |
 | `float-to-tip.sh` | Moves one branch commit to the tip |
 | `visual-diffstat.cjs` | Pixel metrics and a contact sheet for failed screenshots |
-| `smoke.sh` | Checks the scripts that rewrite a tree, the diff and screening facts and the Bash guard |
+| `smoke.sh` | Checks the scripts that rewrite a tree, the diff facts, the post refusals and the Bash guard |
 
 ## Config
 
 An owner directory holds what applies only to the repositories of one GitHub owner:
 
 - `facts/*.sh`: fact packs that `diff-facts.sh` runs. `diff-facts.sh --help` gives the contract of a pack
-- `screening.json`: the screening labels, the team allowlist and the advisory CI checks. `pr-screen.sh --help` lists the screening keys. `get-pr-context.sh --help` describes `advisory_checks`
-- `rules.md`: review rules. The context file quotes them for the passes, and triage reads them
+- `rules.md`: review rules, the screening labels, the team allowlist and the advisory CI checks. The passes and triage read them
 
 The owner is the owner of the `upstream` remote, else of `origin`. The lookup reads
 `$REVIEW_SKILLS_CONFIG_DIR/<owner>/` first. The default of that variable is
 `~/.config/agent-skills`. Then it reads `owners/<owner>/` of this plugin. Without an owner
 directory, only the generic facts and screening rules apply.
 
-To add an owner, create `~/.config/agent-skills/<owner>/` with any of the three parts. The
-plan prints `fact_packs:` and `owner_rules:`, so a review shows what it loaded. A directory
+To add an owner, create `~/.config/agent-skills/<owner>/` with either part. `diff-facts.sh`
+prints `fact_packs:`, so a review shows what it loaded. A directory
 in the config dir replaces the directory of the same owner in this plugin.
 
 ## Hooks
 
 `hooks/hooks.json` registers `scripts/hooks/bash-guard.py` before every Bash call. The guard
-acts only on the three reviewer agents. It denies commands that write. While a fork review
-runs, it allows read commands only. `review-plan.sh` writes the fork marker for a fork PR.
-The marker expires after 3 hours, and a review of a same-repo PR removes it.
-
-`scripts/hooks/question-guard.py` runs before every AskUserQuestion call. It denies the
-`Review` question of pr-review without the Problem and Change lines, and the `Post` question
-without the findings that can post. The open dialog can cover the text above it.
+acts only on the three reviewer agents. It allows read commands only, because a pass never
+runs code. Only the orchestrator runs code, at triage, and never on a fork head.
 
 ## Update a skill
 

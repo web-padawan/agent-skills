@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # gh-context.sh — dump one GitHub issue or pull request as markdown: body, comments, reviews,
-# review threads with their diff hunks, and the linked issues or pull requests.
+# review threads with the id of their first comment and their diff hunks, and the linked
+# issues or pull requests.
 #
 # Usage:
 #   gh-context.sh <number | url> [--repo owner/name] [--out <file>] [--no-hunks]
@@ -125,10 +126,10 @@ emit() {
       PAGE=$(gh api graphql -f owner="$OWNER" -f name="$NAME" -F number="$NUMBER" -F cursor="$CURSOR" -f query='
         query($owner:String!,$name:String!,$number:Int!,$cursor:String){ repository(owner:$owner,name:$name){ pullRequest(number:$number){
           reviewThreads(first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ isResolved isOutdated path line originalLine
-            comments(first:100){ totalCount nodes{ author{login} createdAt body diffHunk } } } } } } }' \
+            comments(first:100){ totalCount nodes{ databaseId author{login} createdAt body diffHunk } } } } } } }' \
         --jq '.data.repository.pullRequest.reviewThreads')
       PAGE_MD=$(jq -r '.nodes[]
-        | "### \(.path):\(.line // .originalLine // 0) · \(if .isResolved then "resolved" elif .isOutdated then "outdated" else "open" end)\n"
+        | "### \(.path):\(.line // .originalLine // 0) · \(if .isResolved then "resolved" elif .isOutdated then "outdated" else "open" end) · id \(.comments.nodes[0].databaseId // "?")\n"
           + '"$HUNK_JQ"'
           + ([.comments.nodes[] | "\n**\(.author.login)** · \(.createdAt)\n\n\(.body)\n"] | join(""))
           + (if .comments.totalCount > (.comments.nodes | length) then "\n(\(.comments.totalCount - (.comments.nodes | length)) more comments not shown)\n" else "" end)' <<< "$PAGE")

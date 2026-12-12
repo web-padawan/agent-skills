@@ -8,19 +8,18 @@ and how to install and use the plugin. Do not repeat that content here.
 
 - `skills/<name>/SKILL.md`: one skill per folder, with optional `references/`, `scripts/` and `assets/`.
 - `agents/`: the reviewer subagents that the review skills launch. Their contract is static.
-- `hooks/`: the plugin hooks. `hooks.json` runs `scripts/hooks/bash-guard.py` before each Bash call,
-  and `scripts/hooks/question-guard.py` before each AskUserQuestion call.
+- `hooks/`: the plugin hooks. `hooks.json` runs `scripts/hooks/bash-guard.py` before each Bash call.
 - `references/`: the documents that the skills share. `review-rules.md` holds the
-  shared steps and the blocks that the plan script copies. They are tuned prompts.
+  shared steps, and `pass-rules.md` holds what each pass reads first. They are tuned prompts.
   `writing.md` holds the writing standard, and `banned-patterns.md` holds the patterns of
   `scripts/prose-check.sh`.
 - `docs/`: `lessons.md`, the measured lessons and the removed mechanisms, and
   `retrospective.md`, the record of each run. No skill loads them.
-- `owners/<owner>/`: the fact packs, screening config and rules of one GitHub owner, for example `owners/vaadin/`.
+- `owners/<owner>/`: the fact packs and rules of one GitHub owner, for example `owners/vaadin/`.
   `scripts/lib/owner.sh` finds the directory of the repository under review.
 - `scripts/`: shell helpers that the skills call through `${CLAUDE_PLUGIN_ROOT}`, plus a few
   manual git helpers. `scripts/smoke.sh` checks the ones that rewrite a tree, and the guards
-  of the review scripts.
+  of the review scripts and the Bash hook.
 - `.claude-plugin/`: the plugin and marketplace manifests.
 
 ## Conventions

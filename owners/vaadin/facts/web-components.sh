@@ -78,7 +78,7 @@ if printf '%s\n' "$PROD" | grep -qE '\.css$|-styles\.[cm]?[jt]s$|/styles/'; then
 fi
 
 # The rule behind the CSS hits, as a file:line on the base, so the tests pass can quote it.
-# In web-components it lives in guidelines/testing.md, which the context file does not quote.
+# In web-components it lives in guidelines/testing.md, which is not a conventions doc of Load.
 CSS_RULE=""
 if [ -n "$CSS_HITS" ]; then
   CSS_RULE=$(git grep -n -i -E 'visual tests? (over|instead of|rather than) unit tests?' "$BASE" -- \
@@ -108,7 +108,6 @@ fi
 
 # ── Print ─────────────────────────────────────────────────────────────
 if [ -n "$REACH_LINES" ]; then printf '%s' "$REACH_LINES"; else echo "reach: no package source changed"; fi
-echo "reach_max: $REACH_MAX"
 [ "$REACH_MAX" -gt 0 ] && echo "rule: Each \`reach\` line names the other packages that import the changed module on the base. They are consumers of that module. Start a consumer search there."
 if [ "$SNAP_N" -ge 2 ]; then echo "snapshot_packages: $SNAP_N [${SNAP_PKGS% }]"; else echo "snapshot_packages: $SNAP_N"; fi
 echo "flow_counterpart: $FLOW_LINE"

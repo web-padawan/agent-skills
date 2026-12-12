@@ -6,26 +6,26 @@ Read it before you add a mechanism, and before you drop a rule that looks like c
 
 ## Inputs
 
-- **Prepare the inputs once.** A script writes the diff, CI, the threads, the conventions and
-  the commits into one context file. Passes that derive them again pay for each read
-  (PR review 2, 2026-09-08 accounting).
+- **Verify the shared facts once.** The orchestrator verifies CI, the threads and the
+  pre-change behavior, and puts them in every prompt as Settled facts. Passes that derive
+  them again pay for each read (PR review 2, 2026-09-08 accounting).
 - **The dominant cost is passes times diff.** Each pass reads only its own lane of the diff.
   Only the tests pass reads both lanes (2026-08-27).
-- **Never Edit the context file.** Edit needs a Read, and the Read pulls the diff into the
-  orchestrator. The orchestrator puts its facts into the prompts (2026-09-08 costs).
-- **The plan is the launch.** The plan prints literal prompts, SHAs and paths. No run
-  derives a launch from prose, so every run has the same prompts (2026-09-08 costs).
+- **The prompt is a literal template.** The orchestrator fills the slots with literal SHAs
+  and paths, and changes nothing else. Shell variables do not survive between calls
+  (2026-09-08 costs).
 - **Quote the conventions docs whole.** A selection of chapters lost a rule of the form "when
   you add X, also update Y". The CI bot applied that rule (2026-11-02 comparison).
-- **A fact in the plan beats a rule in a doc.** Passes missed rules that lived in a guideline
-  or in their own checklist. They found them when the plan named the line (fork dry run).
+- **A Settled fact beats a rule in a doc.** Passes missed rules that lived in a guideline
+  or in their own checklist. They found them when a fact named the line (fork dry run).
 - **CI is authoritative.** A green check retires its class of finding. A red lint or test
   check is an A. An advisory check, such as a duplication gate, is not an A (PR reviews 1, 15).
 - **Existing threads are a filter and a recall source.** Six of 9 findings of one review were
   already on the PR. A bot claim can be false, so triage verifies an open thread (PR reviews
   4, 7).
-- **Size is a proxy for risk.** A risk override raises the scale tier. The tier counts
-  production files and lines, never test files (PR reviews 2, 14).
+- **Size is a proxy for risk.** The gate offers the quick review first only for a small
+  production diff. The count holds production files and lines, never test files (PR reviews
+  2, 14).
 
 ## Gate
 
@@ -86,8 +86,13 @@ Read it before you add a mechanism, and before you drop a rule that looks like c
   20).
 - **A finding that reverts a commit of the branch is intentional by default.** A posted
   suggestion reversed a commit of the author and was retracted (PR review 5).
-- **The tier is not the comment.** A/B/C is the scale of the plugin. A reader gets a
-  Conventional Comment with the same meaning (PR review 1).
+- **The tier is not the comment.** A, B and note are the scale of the plugin. A reader gets
+  a Conventional Comment with the same meaning (PR review 1).
+- **Valid comes from a run at triage.** No pass log of 11 ran code. Each reproduction was the
+  work of the orchestrator at triage (PR reviews 21 to 27).
+- **A useful finding has a trigger, a break and an exposure.** Taste findings rarely
+  posted: nitpicks posted in 1 of 4 runs, and 4 of 7 runs posted nothing. A finding without
+  the three answers is a note, and posts only on request (PR reviews 21 to 27).
 
 ## Posting
 
@@ -142,3 +147,12 @@ Do not add one of these again without new evidence.
 | The code pass on a same-repo PR | 2026-11-26 | 4 of 44 posted threads |
 | The smell vocabulary | 2026-11-26 | every reviewed repository has a conventions doc |
 | `docs/contracts.md` | 2026-11-26 | the plan keys moved to `review-plan.sh --help` |
+| `review-plan.sh`, its libs and the context file | 2026-12-12 | the type rules misread `feat!:`, and `undetermined` ran the plan 3 times |
+| The tier of a pass | 2026-12-12 | triage set the tier of every kept finding again |
+| `pr-screen.sh` and `screening.json` | 2026-12-12 | parsed a `feat!:` title as a feature, and the labels fit in the owner rules |
+| `question-guard.py` | 2026-12-12 | 1 false denial, and the question text now carries its content |
+| `post-comment.sh` | 2026-12-12 | 0 calls in review sessions since 2026-10-15 |
+| `post-review.sh --body-only` | 2026-12-12 | 0 posts |
+| The Report question of self-review | 2026-12-12 | Yes 3 of 3 times |
+| Tier C, `nitpick`, `suggestion` and `todo` | 2026-12-12 | replaced by the note; nitpicks posted in 1 of 4 runs |
+| Code runs in a pass and the fork marker | 2026-12-12 | 0 of 11 pass logs ran code |

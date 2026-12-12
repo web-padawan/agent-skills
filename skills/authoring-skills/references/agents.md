@@ -30,7 +30,7 @@ disallowedTools: Write, Edit
 
 - The exclusive-use sentence is mandatory. The main loop sees agent descriptions as
   delegation targets. Without the boundary, a "review my code" request can route into a
-  pipeline agent that expects a context file that does not exist.
+  pipeline agent that expects a prompt template that it never gets.
 - Reviewer agents get both the `tools` allowlist and `disallowedTools: Write, Edit`.
   The allowlist documents intent. The denylist survives default-inheritance surprises.
 - No `model:`. Agents inherit the session model unless a pass genuinely needs a tier.
@@ -48,10 +48,11 @@ category.
 
 ## Static in the body, dynamic in the prompt
 
-The definition carries everything stable: questions, category, output contract, tier
-guidance, verification rules. The prompt from the skill that invokes the agent carries only
-what changes per run. That is the path of the shared context file, literal SHAs, run-specific
-facts (the one change under review, the conventions doc name), and the delivery clause. Never
+The definition carries everything stable: questions, category, output contract and
+verification rules. The shared rules of every pass live in `references/pass-rules.md`. The
+prompt from the skill that invokes the agent carries only what changes per run. That is the
+path of the pass rules, literal SHAs, run-specific facts (the one change under review, the
+conventions doc names), and the delivery clause. Never
 restate the contract in the prompt. One source, no drift.
 
 ## Fallback clause

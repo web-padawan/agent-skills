@@ -13,9 +13,8 @@ load in every session. If a changed file is not in the exempt list below, run
 - Text inside fenced code blocks, including printed prompts and commands.
 - Table cells. Write them as fragments, but obey the word rules.
 - The frontmatter `description` field. It follows the trigger conventions in `skills/authoring-skills/references/descriptions.md`.
-- Quoted examples that show good or bad output. These files are examples in full:
-  - `references/comment-guidelines.md`
-  - `skills/work-summary/assets/TEMPLATE.md`
+- Quoted examples that show good or bad output. `skills/work-summary/assets/TEMPLATE.md` is
+  an example in full.
 - Text that a skill prints to the user, even outside a fenced block.
 - `docs/retrospective.md`. It is a historical record.
 - `references/banned-patterns.md`. It lists the patterns that `scripts/prose-check.sh` rejects.
@@ -28,4 +27,4 @@ other line, add `<!-- prose-ok -->` at its end.
 - Every tracked markdown file obeys this rule, except the exempt text above.
 - When you edit a paragraph, keep it at this standard. Do not add a sentence that breaks a rule.
 - Files in `agents/` and `references/` are tuned prompts. A rewrite can change review behavior. Rewrite one file per change, keep the meaning, and run the skill once on a known PR after the change.
-- The plan script copies marked blocks from `references/` into the shared context file. Keep the `<!-- block:name -->` markers intact.
+- `prose-check.sh` and `comment-cleanup` read marked blocks of `references/`. Keep the `<!-- block:name -->` markers intact.

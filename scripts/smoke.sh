@@ -8,13 +8,10 @@
 # branch of three commits. Then runs ab.sh, fixup-into.sh and float-to-tip.sh against it and
 # checks their exit codes and their effect on the tree. Runs dev-server.sh and `ab.sh --port`
 # against a fake web-dev-server (a python3 http.server) and checks that they return through a
-# pipe, restore on SIGTERM, and leave no shell behind. Checks the review-plan.sh report dir,
-# prompts and plan keys, the post-review.sh refusals, the diff-facts.sh and pr-screen.sh facts
-# on a fixture, the web component property facts of diff-facts.sh in a Flow fixture, the
-# dropped tests pass on a workflow-only change, the plan fixtures (a PNG, conventions docs, a
-# dirty tree), the bash-guard.py and question-guard.py decisions, and the prose-check.sh hits
-# on a fixture and on the markdown of this plugin. Also checks that every script in this
-# directory answers --help with exit 0.
+# pipe, restore on SIGTERM, and leave no shell behind. Checks the post-review.sh refusals,
+# the diff-facts.sh facts on fixtures and the owner gate of its fact packs, the bash-guard.py
+# decisions, the lanes, and the prose-check.sh hits on a fixture and on the markdown of this
+# plugin. Also checks that every script in this directory answers --help with exit 0.
 #
 # Exit codes: 0 all checks passed · 1 a check failed.
 set -uo pipefail
@@ -218,20 +215,6 @@ check "float-to-tip.sh refuses a dirty tree" 2 \
   "$SCRIPTS/float-to-tip.sh" --grep "add three"
 git checkout -q -- a.txt
 
-echo "== review-plan.sh"
-git remote add origin "$REPO" && git fetch -q origin main
-SELF_DIR=$(git rev-parse --path-format=absolute --git-path self-review)
-expect "review-plan.sh puts the self-review report dir in the git directory" \
-  "report_dir: $SELF_DIR" \
-  "$("$SCRIPTS/review-plan.sh" --mode self --no-context --no-write 2>/dev/null | grep '^report_dir:')"
-"$SCRIPTS/review-plan.sh" --mode self --no-context --type fix > "$WORK/plan.log" 2>&1
-PROMPT_N=$(grep -c '^--- [a-z]* · subagent_type:' "$WORK/plan.log")
-expect "review-plan.sh prints the Settled facts and Open leads slots in each prompt" \
-  "yes $PROMPT_N $PROMPT_N" \
-  "$([ "$PROMPT_N" -gt 0 ] && echo yes) $(grep -c '^Settled facts:$' "$WORK/plan.log") $(grep -c '^Open leads:$' "$WORK/plan.log")"
-expect "review-plan.sh copies the delivery clause into each prompt" \
-  "$PROMPT_N" "$(grep -c '^Your findings are the deliverable' "$WORK/plan.log")"
-
 echo "== post-review.sh"
 # shellcheck source=lib/conventional-label.sh
 . "$SCRIPTS/lib/conventional-label.sh"
@@ -239,6 +222,10 @@ check "the label check refuses praise, which the review never posts" 1 \
   check_conventional_label "**praise:** clean tests"
 check "the label check accepts a decorated issue" 0 \
   check_conventional_label "**issue (logic, blocking):** wrong branch"
+check "the label check refuses a nitpick, which triage records as a note" 1 \
+  check_conventional_label "**nitpick:** spacing"
+check "the label check accepts a note" 0 \
+  check_conventional_label "**note (reuse):** a helper exists"
 printf '{"findings": []}\n' > "$WORK/post.json"
 check "post-review.sh refuses a run without --head" 2 \
   "$SCRIPTS/post-review.sh" --findings "$WORK/post.json" --dry-run
@@ -278,7 +265,7 @@ post_fake() {  # post_fake <name> — a dry run of post-review.sh against the fa
   PATH="$WORK/fakegh:$PATH" FAKE_HEAD="$POST_HEAD" "$SCRIPTS/post-review.sh" --head "$POST_HEAD" \
     --findings "$WORK/post-$1.json" --dry-run
 }
-post_json inhunk '[{"file": "src/a.js", "line": 22, "message": "**issue (logic):** x"}, {"file": "shot.png", "line": 1, "message": "**nitpick:** y"}]'
+post_json inhunk '[{"file": "src/a.js", "line": 22, "message": "**issue (logic):** x"}, {"file": "shot.png", "line": 1, "message": "**note:** y"}]'
 check "post-review.sh takes a line anchor in a hunk, and a file without a patch" 0 post_fake inhunk
 post_json outside '[{"file": "src/a.js", "line": 10, "message": "**issue (logic):** x"}, {"file": "src/b.js", "line": 3, "message": "**issue (logic):** y"}]'
 check "post-review.sh refuses a line anchor outside the hunks of the diff" 2 post_fake outside
@@ -288,10 +275,8 @@ expect "post-review.sh names the hunks of a refused line anchor" \
 post_json summaryonly '[{"file": "src/a.js", "line": 10, "message": "**issue (logic):** x", "summary_only": true}]'
 check "post-review.sh takes a line outside the hunks for a summary-only finding" 0 post_fake summaryonly
 
-echo "== pr-screen.sh"
-SCREENING_CONFIG="$SCRIPTS/../owners/vaadin/screening.json"
-# Three packages import the changed module, and a unit test asserts CSS. The fixture
-# issue is 31 days old and has the label `Impact: Low`.
+echo "== diff-facts.sh"
+# Three packages import the changed module, and a unit test asserts CSS.
 SCREENING_REPO="$WORK/screening"
 git init -q -b main "$SCREENING_REPO"
 (
@@ -313,16 +298,6 @@ git init -q -b main "$SCREENING_REPO"
   printf "it('x', () => {\n  expect(getComputedStyle(el).color).to.equal('blue');\n});\n" > packages/core/test/core.test.js
   git add . && git commit -q -m change
 )
-ISSUE_CREATED=$(jq -nr 'now - 31 * 86400 | todate')
-cat > "$WORK/screening-meta.json" <<EOF
-{"slug": "owner/name", "data": {"repository": {"pullRequest": {
-  "title": "fix: change the core mixin", "isCrossRepository": true, "author": {"login": "someone"},
-  "closingIssuesReferences": {"nodes": [{
-    "number": 7, "state": "OPEN", "createdAt": "$ISSUE_CREATED", "author": {"login": "platosha"},
-    "body": "The core mixin is wrong.",
-    "labels": {"nodes": [{"name": "bug"}, {"name": "Impact: Low"}]},
-    "comments": {"nodes": []}}]}}}}}
-EOF
 SCREENING_BASE=$(git -C "$SCREENING_REPO" rev-parse HEAD~1)
 SCREENING_HEAD=$(git -C "$SCREENING_REPO" rev-parse HEAD)
 (cd "$SCREENING_REPO" && REVIEW_FLOW_DIR="$WORK/none" "$SCRIPTS/diff-facts.sh" --base "$SCREENING_BASE" \
@@ -394,129 +369,23 @@ expect "diff-facts.sh prints no reach line in a Flow repository" \
   "" "$(grep -E '^(reach|flow_counterpart):' "$WORK/diff-facts-flow.log")"
 expect "diff-facts.sh prints the first-sync rule of a notify property" 1 \
   "$(grep -c '^rule: A `wc_property` with `notify=true`' "$WORK/diff-facts-flow.log")"
-(cd "$SCREENING_REPO" && "$SCRIPTS/review-plan.sh" --mode self --no-context --type fix) > "$WORK/diff-facts-plan.log" 2>&1
-expect "review-plan.sh quotes the diff facts in the skeleton" \
-  "    shadow_reach: packages/core/src/vaadin-core-mixin.js:2 child.$.button" \
-  "$(grep '^    shadow_reach:' "$SCREENING_REPO/.git/self-review/context.md" 2>/dev/null)"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 --config "$SCREENING_CONFIG" \
-  --meta "$WORK/screening-meta.json") > "$WORK/screening.log" 2>&1
-expect "pr-screen.sh sets the flag of an issue label" \
-  "issue_flags: low-impact" "$(grep '^issue_flags:' "$WORK/screening.log")"
-expect "pr-screen.sh counts a former employee as team" \
-  "issue: #7 open labels=[bug, Impact: Low] author=team age=31d comments=0" "$(grep '^issue:' "$WORK/screening.log")"
-expect "pr-screen.sh prints no verdict" \
-  "0" "$(grep -c -E '^(verdict_hint|verdict_reason|gate_default):' "$WORK/screening.log")"
-jq '.data.repository.pullRequest.closingIssuesReferences.nodes[0].labels.nodes = []' "$WORK/screening-meta.json" > "$WORK/screening-nolabels.json"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 --meta "$WORK/screening-nolabels.json") > "$WORK/screening-nolabels.log" 2>&1
-expect "pr-screen.sh keeps the fields of an issue without labels" \
-  "issue: #7 open labels=[] author=contributor age=31d comments=0" "$(grep '^issue:' "$WORK/screening-nolabels.log")"
-expect "pr-screen.sh sets no behavior-altering flag without a breaking label or marker" \
-  "0" "$(grep -c 'behavior-altering' "$WORK/screening.log")"
-jq '.data.repository.pullRequest.title = "fix!: change the core mixin"
-  | .data.repository.pullRequest.body = "Text\r\nBREAKING CHANGE: M is 2"' "$WORK/screening-meta.json" > "$WORK/screening-breaking.json"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 --config "$SCREENING_CONFIG" \
-  --meta "$WORK/screening-breaking.json") > "$WORK/screening-breaking.log" 2>&1
-expect "pr-screen.sh reads a breaking change that the title and the body mark" \
-  "breaking_marker: title and body" "$(grep '^breaking_marker:' "$WORK/screening-breaking.log")"
-expect "pr-screen.sh sets behavior-altering for a marked breaking change" \
-  "issue_flags: behavior-altering low-impact" "$(grep '^issue_flags:' "$WORK/screening-breaking.log")"
-# A feature without acceptance criteria: a contributor gets the flag, a team author skips it.
-jq '.data.repository.pullRequest.title = "feat: add a core option"' "$WORK/screening-meta.json" > "$WORK/screening-feat.json"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 --config "$SCREENING_CONFIG" \
-  --meta "$WORK/screening-feat.json") > "$WORK/screening-feat.log" 2>&1
-expect "pr-screen.sh flags a feature of a contributor without acceptance criteria" \
-  "issue_flags: low-impact feature-no-ac" "$(grep '^issue_flags:' "$WORK/screening-feat.log")"
-jq '.data.repository.pullRequest.author.login = "platosha"' "$WORK/screening-feat.json" > "$WORK/screening-feat-team.json"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 --config "$SCREENING_CONFIG" \
-  --meta "$WORK/screening-feat-team.json") > "$WORK/screening-feat-team.log" 2>&1
-expect "pr-screen.sh keeps only the team flags for a team author" \
-  "issue_flags: low-impact" "$(grep '^issue_flags:' "$WORK/screening-feat-team.log")"
-expect "pr-screen.sh lists the contributor flags it skipped for a team author" \
-  "skipped_flags: self-filed feature-no-ac (team author)" "$(grep '^skipped_flags:' "$WORK/screening-feat-team.log")"
-(cd "$SCREENING_REPO" && "$SCRIPTS/pr-screen.sh" --pr 1 \
-  --meta "$WORK/screening-feat.json") > "$WORK/screening-generic.log" 2>&1
-expect "pr-screen.sh applies only the generic rules without a config" \
-  "issue_flags: none" "$(grep '^issue_flags:' "$WORK/screening-generic.log")"
-check "pr-screen.sh exits 0 for a PR without flags" 0 \
-  bash -c "cd '$SCREENING_REPO' && '$SCRIPTS/pr-screen.sh' --pr 1 --meta '$WORK/screening-feat.json'"
-
-echo "== ci.sh"
-# shellcheck source=lib/ci.sh
-. "$SCRIPTS/lib/ci.sh"
-CI_CFG="$WORK/ci-screening.json"
-printf '{"advisory_checks": ["sonarcloud code analysis"]}\n' > "$CI_CFG"
-CI_CHECKS=$(printf 'Build\tfail\t1m\thttps://b\nSonarCloud Code Analysis\tfail\t0\thttps://s\nLint\tpass\t1m\thttps://l')
-expect "ci.sh joins the advisory patterns of the owner config" \
-  "sonarcloud code analysis" "$(advisory_pattern "$CI_CFG")"
-expect "ci.sh keeps the A-tier hint for a failing check that is not advisory" \
-  "hint: a failing check is an A-tier finding on its own — name the check in the claim|  failing: Build — https://b|hint: an advisory check of the owner config is not a finding, also when it fails|  failing (advisory): SonarCloud Code Analysis — https://s" \
-  "$(ci_failing "$CI_CHECKS" "$(advisory_pattern "$CI_CFG")" | paste -sd '|' -)"
-expect "ci.sh prints no A-tier hint when only advisory checks fail" \
-  "hint: an advisory check of the owner config is not a finding, also when it fails|  failing (advisory): SonarCloud Code Analysis — https://s" \
-  "$(ci_failing "$(printf '%s\n' "$CI_CHECKS" | grep -v '^Build')" "sonarcloud code analysis" | paste -sd '|' -)"
-expect "ci.sh treats every failing check as A-tier without an owner config" \
-  "2" "$(ci_failing "$CI_CHECKS" "$(advisory_pattern "")" | grep -c '^  failing: ')"
-
-echo "== dropped tests pass"
-# A workflow change only: no test, code or binary file.
-WF_REPO="$WORK/workflow"
-git init -q -b main "$WF_REPO"
-(
-  cd "$WF_REPO" || exit 1
-  git config user.email smoke@example.com; git config user.name smoke; git config commit.gpgsign false
-  mkdir -p .github/workflows
-  printf 'on: push\njobs:\n  build:\n    permissions:\n      contents: read\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v7\n' \
-    > .github/workflows/ci.yml
-  git add . && git commit -q -m base
-  git update-ref refs/remotes/origin/main HEAD
-  git checkout -q -b feature
-  printf '  dismiss:\n    runs-on: x\n    steps:\n      - name: Dismiss\n        uses: owner/actions/review@feat/x\n' \
-    >> .github/workflows/ci.yml
-  git add . && git commit -q -m change
-)
-(cd "$WF_REPO" && "$SCRIPTS/review-plan.sh" --mode self --no-context --no-write --type chore) > "$WORK/workflow-plan.log" 2>&1
-expect "review-plan.sh drops the tests pass for a workflow-only change" \
-  "passes_dropped: tests (no test, code or binary file changed)" \
-  "$(grep '^passes_dropped:' "$WORK/workflow-plan.log")"
-
 echo "== bash-guard.py"
 GUARD="$SCRIPTS/hooks/bash-guard.py"
-guard() {  # guard <agent> <mode> <command> — prints deny or allow
-  jq -cn --arg a "$1" --arg c "$3" '{tool_name: "Bash", agent_type: $a, tool_input: {command: $c}}' \
-    | python3 -I "$GUARD" --mode "$2" | grep -q '"permissionDecision": "deny"' && echo deny || echo allow
+guard() {  # guard <agent> <command> — prints deny or allow
+  jq -cn --arg a "$1" --arg c "$2" '{tool_name: "Bash", agent_type: $a, tool_input: {command: $c}}' \
+    | python3 -I "$GUARD" | grep -q '"permissionDecision": "deny"' && echo deny || echo allow
 }
 PLUGIN_NAME=$(jq -r .name "$SCRIPTS/../.claude-plugin/plugin.json")
 R="$PLUGIN_NAME:change-reviewer"
-expect "bash-guard.py allows git show in a fork review" allow "$(guard $R fork 'git show abc123:a.js | head -5')"
-expect "bash-guard.py denies a redirect to a file" deny "$(guard $R same 'grep -rn x src > out.txt')"
-expect "bash-guard.py denies git checkout" deny "$(guard $R same 'git checkout -- a.js')"
-expect "bash-guard.py denies sed -i" deny "$(guard $R same "sed -i '' s/a/b/ a.js")"
-expect "bash-guard.py allows a test run on an own branch" allow "$(guard $R same 'yarn test --group core')"
-expect "bash-guard.py denies a test run in a fork review" deny "$(guard $R fork 'yarn test --group core')"
-expect "bash-guard.py denies command substitution in a fork review" deny "$(guard $R fork 'echo $(id)')"
-expect "bash-guard.py leaves other agents alone" allow "$(guard general-purpose fork 'rm -rf x')"
-expect "bash-guard.py leaves a reviewer of another plugin alone" allow "$(guard other-plugin:code-reviewer same 'rm -rf x')"
-(cd "$SCREENING_REPO" && "$SCRIPTS/review-plan.sh" --mode self --no-context --no-write --type fix) > "$WORK/prefix-plan.log" 2>&1
-expect "review-plan.sh prefixes each agent with the plugin name" \
-  "$R" \
-  "$(awk '$1 == "change" && /reads:/ { print $2 }' "$WORK/prefix-plan.log")"
-
-# The scale tier caps the rounds: 1 below the full tier. --rounds sets them at any tier.
-DC="$WORK/deep"
-git init -q -b main "$DC"
-git -C "$DC" config user.email smoke@example.com; git -C "$DC" config user.name smoke; git -C "$DC" config commit.gpgsign false
-mkdir -p "$DC/src" && printf 'class A {\n}\n' > "$DC/src/a.ts"
-git -C "$DC" add -A && git -C "$DC" commit -q -m base && git -C "$DC" update-ref refs/remotes/origin/main HEAD
-git -C "$DC" checkout -q -b topic
-printf 'class A {\n  open(force: boolean): void {\n    setTimeout(() => {\n    });\n  }\n}\n' > "$DC/src/a.ts"
-git -C "$DC" commit -q -am "feat: open"
-(cd "$DC" && "$SCRIPTS/review-plan.sh" --mode self --no-context --no-write --type feature) > "$WORK/deep.log" 2>&1
-expect "review-plan.sh gives a small feature one round" \
-  "rounds: 1" "$(grep '^rounds:' "$WORK/deep.log")"
-expect "review-plan.sh takes the rounds of --rounds" \
-  "rounds: 3" "$(cd "$DC" && "$SCRIPTS/review-plan.sh" --mode self --no-context --no-write --type feature --rounds 3 2>/dev/null | grep '^rounds:')"
-POLICY_PR=$( . "$SCRIPTS/lib/policy.sh"; policy_row pr fix | cut -f1)
-expect "lib/policy.sh runs no code pass on a same-repo PR" "change tests" "$POLICY_PR"
+expect "bash-guard.py allows git show" allow "$(guard $R 'git show abc123:a.js | head -5')"
+expect "bash-guard.py allows git diff of two SHAs" allow "$(guard $R 'git diff abc123 def456 -- src/a.js')"
+expect "bash-guard.py denies a redirect to a file" deny "$(guard $R 'grep -rn x src > out.txt')"
+expect "bash-guard.py denies git checkout" deny "$(guard $R 'git checkout -- a.js')"
+expect "bash-guard.py denies sed -i" deny "$(guard $R "sed -i '' s/a/b/ a.js")"
+expect "bash-guard.py denies a test run" deny "$(guard $R 'yarn test --group core')"
+expect "bash-guard.py denies command substitution" deny "$(guard $R 'echo $(id)')"
+expect "bash-guard.py leaves other agents alone" allow "$(guard general-purpose 'rm -rf x')"
+expect "bash-guard.py leaves a reviewer of another plugin alone" allow "$(guard other-plugin:code-reviewer 'rm -rf x')"
 
 echo "== lanes"
 # The lanes hold JavaScript, TypeScript and Java. A file of another language is neither.
@@ -530,9 +399,8 @@ expect "lib/lanes.sh sorts JavaScript, TypeScript and Java files only" \
   "test:src/a.test.ts test:src/FooTest.java test:src/FooIT.java code:src/a.ts code:src/Foo.java other:app/views.py other:src/a.go " \
   "$LANES"
 
-echo "== review-plan.sh fixtures"
-# Fixtures that pin the plan output of edge paths: a changed PNG, conventions docs of 300
-# and 500 lines, and a dirty tracked file.
+echo "== fact packs"
+# A fixture with one production file and a PNG.
 FX="$WORK/fixture"
 git init -q -b main "$FX"
 git -C "$FX" config user.email smoke@example.com
@@ -547,105 +415,6 @@ printf 'export function a() {\n  return 2;\n}\n' > "$FX/src/a.js"
 printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000\000\020\000\000\000\010\010\006\000\000\000' > "$FX/shot.png"
 git -C "$FX" add -A && git -C "$FX" commit -q -m "fix: return two"
 FX_HEAD=$(git -C "$FX" rev-parse HEAD)
-FX_DIR=$(git -C "$FX" rev-parse --path-format=absolute --git-path self-review)
-fx_plan() {  # fx_plan <log> [flags] — a self-mode plan of the fixture
-  local log="$1"; shift
-  (cd "$FX" && "$SCRIPTS/review-plan.sh" --mode self --no-context "$@") > "$WORK/$log" 2>&1
-}
-mkdir -p "$FX_DIR"
-echo "stale" > "$FX_DIR/context-prod.patch"
-fx_plan fx-png.log --type fix
-expect "review-plan.sh deletes the patches of an earlier context" \
-  "" "$(ls "$FX_DIR/context-prod.patch" 2>/dev/null)"
-QUESTION_GUARD="$SCRIPTS/hooks/question-guard.py"
-question_guard() {  # question_guard <header> <question> — prints deny or allow
-  jq -cn --arg h "$1" --arg q "$2" '{tool_name: "AskUserQuestion", tool_input: {questions: [{header: $h, question: $q, options: []}]}}' \
-    | python3 -I "$QUESTION_GUARD" | grep -q '"permissionDecision": "deny"' && echo deny || echo allow
-}
-expect "question-guard.py denies a Review question without the Problem and Change lines" deny \
-  "$(question_guard Review 'How should I continue?')"
-expect "question-guard.py allows a Review question with the Problem and Change lines" allow \
-  "$(question_guard Review 'Problem: the label hides. Change: the PR shows it. How should I continue?')"
-expect "question-guard.py denies a Post question without the findings" deny \
-  "$(question_guard Post 'Post these as comments on the PR?')"
-expect "question-guard.py allows a Post question with the census and the findings" allow \
-  "$(question_guard Post 'Post these as comments on the PR? 1 nitpick: nitpick `Bar.java:17`.')"
-expect "question-guard.py leaves other questions alone" allow "$(question_guard Report 'Write the findings report?')"
-expect "review-plan.sh lists a changed PNG under binary_files" \
-  "binary_files: shot.png " "$(grep '^binary_files:' "$WORK/fx-png.log")"
-expect "review-plan.sh counts no source file without a src_glob" \
-  "prod_source: unknown (no src_glob)" "$(grep '^prod_source:' "$WORK/fx-png.log")"
-printf '{}\n' > "$FX/package.json"
-mkdir -p "$FX/.github" && printf 'x\n' > "$FX/.github/ci.yml"
-git -C "$FX" add .github && git -C "$FX" commit -q -m "ci: add a workflow"
-fx_plan fx-src.log --type fix
-expect "review-plan.sh counts the production files under src_glob" \
-  "prod_source: 1 of 2 production files under src_glob" "$(grep '^prod_source:' "$WORK/fx-src.log")"
-git -C "$FX" reset -q --hard HEAD~1 && rm -f "$FX/package.json"
-expect "review-plan.sh lists a changed PNG under the binary lane of the skeleton" \
-  "- shot.png" "$(sed -n '/^binary (never diffed):$/{n;p;}' "$FX_DIR/context.md")"
-awk 'BEGIN { print "# Conventions"; for (c = 1; c <= 3; c++) { print "## Chapter " c; for (i = 1; i <= 98; i++) print "Rule " c "." i } }' > "$FX/CONVENTIONS.md"
-fx_plan fx-conv300.log --type fix
-expect "review-plan.sh quotes a conventions doc of 300 lines whole" \
-  "Source: \`CONVENTIONS.md\`, quoted whole (298 lines)." \
-  "$(grep '^Source: `CONVENTIONS' "$FX_DIR/context.md")"
-awk 'BEGIN { print "# Conventions"; print "## Testing"; for (i = 1; i <= 160; i++) print "Test rule " i; print "## Components"; for (i = 1; i <= 160; i++) print "Code rule " i; print "## Release"; for (i = 1; i <= 170; i++) print "Release rule " i }' > "$FX/CONVENTIONS.md"
-fx_plan fx-conv500.log --type fix
-expect "review-plan.sh names a conventions doc of 500 lines and does not quote it" \
-  "Source: \`CONVENTIONS.md\`, not quoted (494 lines, the total is over 400)." \
-  "$(grep '^Source: `CONVENTIONS' "$FX_DIR/context.md")"
-rm -f "$FX/CONVENTIONS.md"
-printf '# Contributing\n\nRun the tests.\n' > "$FX/CONTRIBUTING.md"
-printf '# Claude\n\nUse two spaces.\n' > "$FX/CLAUDE.md"
-fx_plan fx-docs.log --type fix
-expect "review-plan.sh names every conventions doc in lookup order" \
-  "conventions_doc: CLAUDE.md, CONTRIBUTING.md" "$(grep '^conventions_doc:' "$WORK/fx-docs.log")"
-expect "review-plan.sh quotes every conventions doc that fits" \
-  "### CLAUDE.md|### CONTRIBUTING.md" "$(grep -E '^### (CLAUDE|CONTRIBUTING)' "$FX_DIR/context.md" | paste -sd '|' -)"
-rm -f "$FX/CONTRIBUTING.md" "$FX/CLAUDE.md"
-printf 'export function a() {\n  return 3;\n}\n' > "$FX/src/a.js"
-check "review-plan.sh refuses a dirty tracked file in self mode" 2 \
-  bash -c "cd '$FX' && '$SCRIPTS/review-plan.sh' --mode self --no-context --no-write --type fix"
-expect "review-plan.sh names the dirty tracked files" \
-  "guard: refuse: tracked files are dirty — commit or stash first" \
-  "$(grep '^guard:' "$WORK/last.log")"
-git -C "$FX" checkout -q -- src/a.js
-
-echo "== comment-adjacent files"
-# The code prompt points to the comment-adjacent list of the context file. A diff with many
-# commented files must not make the prompt grow.
-CF="$WORK/comment-fixture"
-git init -q -b main "$CF"
-git -C "$CF" config user.email smoke@example.com
-git -C "$CF" config user.name smoke
-git -C "$CF" config commit.gpgsign false
-mkdir -p "$CF/src"
-printf '// one\nexport const a = 1;\n' > "$CF/src/a.js"
-git -C "$CF" add -A && git -C "$CF" commit -q -m "base"
-git -C "$CF" remote add origin "$CF" && git -C "$CF" fetch -q origin main
-git -C "$CF" checkout -q -b topic
-printf '// one\nexport const a = 2;\n' > "$CF/src/a.js"
-git -C "$CF" add -A && git -C "$CF" commit -q -m "fix: two"
-(cd "$CF" && "$SCRIPTS/review-plan.sh" --mode self --type fix --context-out "$WORK/cf-context.md") > "$WORK/cf-plan.log" 2>&1
-expect "review-plan.sh lists the comment-adjacent files in the context file" \
-  "- src/a.js" "$(awk '/^comment-adjacent / { f = 1; next } f && /^- / { print; exit }' "$WORK/cf-context.md")"
-expect "review-plan.sh keeps the file list out of the code prompt" \
-  "Comment-adjacent files for the \`comments\` category: the \`comment-adjacent\` list of the \`## Changed files\` section of the context file." \
-  "$(grep '^Comment-adjacent files' "$WORK/cf-plan.log")"
-
-echo "== plan keys"
-# Every key that the plan prints is in the plan key list of review-plan.sh --help.
-HELP_KEYS=$("$SCRIPTS/review-plan.sh" --help | awk '/^# Plan keys/ { s = 1; next } /^# Exit codes/ { s = 0 } s && /^#   [a-z0-9_ ]+$/ { sub(/^#   /, ""); print }' \
-  | tr ' ' '\n' | sed '/^$/d' | sort -u)
-for log in fx-png.log diff-facts-plan.log workflow-plan.log; do
-  unknown=$(awk '/^=== PLAN ===$/ { f = 1; next } /^=== PROMPTS ===$/ { f = 0 } f && /^[a-z_0-9]+:/ { sub(/:.*/, ""); print }' "$WORK/$log" \
-    | sort -u | comm -23 - <(printf '%s\n' "$HELP_KEYS"))
-  expect "review-plan.sh --help lists every plan key of $log" "" "$unknown"
-done
-check "review-plan.sh refuses --rounds without a number" 1 \
-  bash -c "cd '$FX' && '$SCRIPTS/review-plan.sh' --mode self --no-context --no-write --rounds x"
-check "review-plan.sh refuses --rounds 0" 1 \
-  bash -c "cd '$FX' && '$SCRIPTS/review-plan.sh' --mode self --no-context --no-write --rounds 0"
 # The provider contract and the owner gate: a pack of the owner directory runs with the
 # contract flags and env, and the same pack under another owner does not run.
 mkdir -p "$WORK/config/fixture-owner/facts" "$WORK/config/other-owner/facts"
@@ -653,31 +422,22 @@ cat > "$WORK/config/fixture-owner/facts/contract.sh" <<'PACK'
 #!/usr/bin/env bash
 [ "$1" = --base ] && [ "$3" = --head ] || { echo "error: no --base and --head"; exit 1; }
 [ "$FACTS_PROD" = "src/a.js" ] || { echo "error: FACTS_PROD is '$FACTS_PROD'"; exit 1; }
-[ -z "$FACTS_TESTS" ] && [ "$FACTS_OWNER" = fixture-owner ] && [ "$FACTS_MODE" = self ] \
-  || { echo "error: FACTS_TESTS, FACTS_OWNER or FACTS_MODE is wrong"; exit 1; }
-echo "reach_max: 2"
+[ -z "$FACTS_TESTS" ] && [ "$FACTS_OWNER" = fixture-owner ] \
+  || { echo "error: FACTS_TESTS or FACTS_OWNER is wrong"; exit 1; }
+echo "contract: ok"
 PACK
 chmod +x "$WORK/config/fixture-owner/facts/contract.sh"
 git -C "$FX" remote set-url origin https://github.com/fixture-owner/x.git
 (cd "$FX" && REVIEW_SKILLS_CONFIG_DIR="$WORK/config" "$SCRIPTS/diff-facts.sh" --base "$(git rev-parse HEAD~1)" \
   --head "$(git rev-parse HEAD)") > "$WORK/owner-facts.log" 2>&1
 expect "diff-facts.sh runs a pack of the owner directory with the contract flags and env" \
-  "fact_packs: fixture-owner/contract|reach_max: 2" \
-  "$(grep '^fact_packs:' "$WORK/owner-facts.log")|$(grep '^reach_max:' "$WORK/owner-facts.log")"
+  "fact_packs: fixture-owner/contract|contract: ok" \
+  "$(grep '^fact_packs:' "$WORK/owner-facts.log")|$(grep '^contract:' "$WORK/owner-facts.log")"
 mv "$WORK/config/fixture-owner/facts/contract.sh" "$WORK/config/other-owner/facts/contract.sh"
 (cd "$FX" && REVIEW_SKILLS_CONFIG_DIR="$WORK/config" "$SCRIPTS/diff-facts.sh" --base "$(git rev-parse HEAD~1)" \
   --head "$(git rev-parse HEAD)") > "$WORK/owner-gate.log" 2>&1
 expect "diff-facts.sh does not run the pack of another owner" \
   "fact_packs: none" "$(grep '^fact_packs:' "$WORK/owner-gate.log")"
-printf '# Owner rules: fixture-owner\n\n## From agents/code-reviewer.md\n\n- A fixture rule.\n' > "$WORK/config/fixture-owner/rules.md"
-(cd "$FX" && REVIEW_SKILLS_CONFIG_DIR="$WORK/config" "$SCRIPTS/review-plan.sh" --mode self --no-context --type fix) \
-  > "$WORK/owner-rules.log" 2>&1
-expect "review-plan.sh names the rules of the owner directory" \
-  "owner_rules: $WORK/config/fixture-owner/rules.md" "$(grep '^owner_rules:' "$WORK/owner-rules.log")"
-expect "review-plan.sh quotes the owner rules in the context file" \
-  "### Owner rules (fixture-owner)|#### From agents/code-reviewer.md|5| - A fixture rule." \
-  "$(grep -E '^### Owner rules|^#### From|^5\| ' "$FX_DIR/context.md" | paste -sd '|' -)"
-
 echo "== past PRs"
 # Only docs/retrospective.md cites a past PR or issue. The shorthand link example of
 # comment-slop.md is data, not a citation.
@@ -693,8 +453,7 @@ echo "== owner names"
 ROOT="$SCRIPTS/.."
 OWNER_HITS=$(cd "$ROOT" && grep -rn -i -w -E 'vaadin|lumo|aura' \
   agents references skills/pr-review skills/self-review \
-  scripts/review-plan.sh scripts/diff-facts.sh scripts/get-pr-context.sh scripts/pr-screen.sh \
-  scripts/post-review.sh scripts/post-comment.sh \
+  scripts/diff-facts.sh scripts/gh-context.sh scripts/post-review.sh \
   scripts/lib scripts/hooks $(ls -d scripts/facts 2>/dev/null) 2>/dev/null \
   | grep -v -i -E 'vaadin/[a-z0-9._-]+' || true)
 expect "the review core names an owner only in an owner/repo citation" "" "$OWNER_HITS"
@@ -748,7 +507,7 @@ check "prose-check.sh refuses a pattern row without 4 cells" 2 "$WORK/pc/scripts
 # writing rule. A refusal or a crash of the check fails this check too.
 PROSE_OUT=$(cd "$ROOT" && find agents references skills owners docs .claude/rules README.md CLAUDE.md \
   -name '*.md' -not -path docs/retrospective.md -not -path references/banned-patterns.md \
-  -not -path references/comment-guidelines.md -not -path skills/work-summary/assets/TEMPLATE.md \
+  -not -path skills/work-summary/assets/TEMPLATE.md \
   -print0 2>/dev/null | xargs -0 "$SCRIPTS/prose-check.sh" 2>&1)
 PROSE_RC=$?
 expect "the markdown of this plugin has no ban hit" "0|" \

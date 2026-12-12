@@ -6,17 +6,13 @@ names the calling subagent in `agent_type`. The guard acts only on the three rev
 agents of this plugin, `<plugin name>:<pass>-reviewer`, and returns no decision for every
 other caller. The plugin name comes from .claude-plugin/plugin.json.
 
-Two modes:
-  same  the default. Deny commands that write: file writes, redirects to a file, write
-        flags of read commands, git subcommands that change state, network tools, gh.
-        Interpreters and test runners stay allowed, because a pass on an own branch may
-        measure a claim (agents/change-reviewer.md, Running the code).
-  fork  while the fork marker of review-plan.sh is younger than MARKER_TTL seconds. Allow
-        only the read commands below. A fork head is untrusted code: no interpreter, no
-        package manager, no test runner, no command substitution.
+A pass reads and never runs code (references/pass-rules.md). The guard allows only the
+read commands below, and denies their write flags, a redirect to a file, git subcommands that
+change state, command substitution and heredocs. A fork head is untrusted code, and the
+orchestrator alone runs code at triage.
 
 Usage (manual check):
-  printf '%s' '<payload json>' | python3 -I bash-guard.py [--marker <path>] [--mode same|fork]
+  printf '%s' '<payload json>' | python3 -I bash-guard.py
 
 Exit code 0 always. A denial is JSON on stdout. A parse failure of the command is a denial.
 """
@@ -25,7 +21,6 @@ import os
 import re
 import shlex
 import sys
-import time
 
 def plugin_name():
     """The name in .claude-plugin/plugin.json, or None when the file cannot be read."""
@@ -42,9 +37,6 @@ def plugin_name():
 PLUGIN = plugin_name()
 # Without a plugin name, the guard acts on a reviewer agent of any plugin. It never fails open.
 AGENTS = re.compile("^" + (re.escape(PLUGIN) if PLUGIN else "[^:]+") + ":(change|code|test)-reviewer$")
-MARKER = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
-                      PLUGIN or "review-pipeline", "fork-review")
-MARKER_TTL = 3 * 3600
 
 READ = {
     "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "rg", "ls", "find", "diff", "comm",
@@ -86,13 +78,6 @@ def deny(reason):
         "permissionDecisionReason": "bash-guard: " + reason,
     }}))
     sys.exit(0)
-
-
-def fork_mode(marker):
-    try:
-        return time.time() - os.path.getmtime(marker) < MARKER_TTL
-    except OSError:
-        return False
 
 
 def tokenize(command):
@@ -189,7 +174,7 @@ def check_awk(args):
     return None
 
 
-def check_program(argv, fork, depth=0):
+def check_program(argv):
     argv = strip_wrappers(argv)
     if not argv:
         return None
@@ -198,8 +183,7 @@ def check_program(argv, fork, depth=0):
     if prog in ALWAYS_DENY:
         return "%s writes, deletes, or reaches the network; passes are read-only" % prog
     if prog in SHELLS:
-        if fork or "-c" in args:
-            return "%s runs a script that the guard cannot read" % prog
+        return "%s runs a script that the guard cannot read" % prog
     if prog == "git":
         return check_git(args)
     if prog == "sed":
@@ -220,27 +204,17 @@ def check_program(argv, fork, depth=0):
     if prog == "date" and any(a in ("-s", "--set") or a.startswith("--set=") for a in args):
         return "date -s sets the clock"
     if prog == "xargs":
-        if fork:
-            return "xargs runs a command that the guard cannot read in a fork review"
-        rest, i = list(args), 0
-        while i < len(rest) and rest[i].startswith("-"):
-            i += 2 if rest[i] in ("-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a") else 1
-        return check_program(rest[i:], fork, depth + 1) if depth < 3 else "nested xargs"
-    if fork and prog not in READ:
-        return "%s is not a read command; a fork review runs no code of the head" % prog
+        return "xargs runs a command that the guard cannot read"
+    if prog not in READ:
+        return "%s is not a read command; a pass runs no code" % prog
     return None
 
 
-def check(command, fork):
-    if fork and ("$(" in command or "`" in command):
-        return "command substitution in a fork review; use the literal SHAs of the plan"
-    if fork and "<<" in command:
-        return "a heredoc in a fork review"
-    for inner in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", command):
-        text = inner[0] or inner[1]
-        reason = check(text, fork)
-        if reason:
-            return reason
+def check(command):
+    if "$(" in command or "`" in command:
+        return "command substitution; use the literal SHAs of your prompt"
+    if "<<" in command:
+        return "a heredoc"
     try:
         tokens = tokenize(command)
     except ValueError as e:
@@ -249,22 +223,13 @@ def check(command, fork):
         for op, target in redirects:
             if ">" in op and target not in SAFE_TARGETS:
                 return "a redirect to %s writes a file" % (target or "a file")
-        reason = check_program(argv, fork)
+        reason = check_program(argv)
         if reason:
             return reason
     return None
 
 
 def main():
-    marker, mode = MARKER, None
-    argv = sys.argv[1:]
-    while argv:
-        if argv[0] == "--marker" and len(argv) > 1:
-            marker, argv = argv[1], argv[2:]
-        elif argv[0] == "--mode" and len(argv) > 1:
-            mode, argv = argv[1], argv[2:]
-        else:
-            argv = argv[1:]
     try:
         payload = json.load(sys.stdin)
     except ValueError:
@@ -274,11 +239,8 @@ def main():
     if not AGENTS.match(payload.get("agent_type") or ""):
         return
     command = (payload.get("tool_input") or {}).get("command") or ""
-    fork = (mode == "fork") if mode else fork_mode(marker)
-    reason = check(command, fork)
+    reason = check(command)
     if reason:
-        if fork:
-            reason += " (fork review mode: %s, younger than %d hours)" % (marker, MARKER_TTL // 3600)
         deny(reason)
 
 
