@@ -2,7 +2,7 @@
 
 Every reviewer pass of `self-review` and `pr-review` reads this file first. Your prompt gives
 the facts of the run: the review, the anchors, the change type, the intent, your lane, the
-conventions docs, the Settled facts and the Open leads.
+Settled facts and the Open leads.
 
 ## Stakes
 
@@ -25,7 +25,7 @@ accordingly.
 - When your prompt says `Checked out: no`, read the post-change content with
   `git show <head>:<path>`. Never read it from the working tree.
 - Read the pre-change content with `git show <base>:<path>`.
-- Read each conventions doc and the owner rules that your prompt names, whole and once. Their
+- The first commands of your prompt print the owner rules and the conventions docs. Their
   rules extend your checklist. Cite a rule as `src:<doc>:<line>`.
 
 ## Scope
