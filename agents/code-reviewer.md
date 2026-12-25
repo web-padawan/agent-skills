@@ -10,10 +10,9 @@ and comments. What the change does and whether its logic is correct is the quest
 change pass.
 
 Read the pass rules that your prompt names first. They say how to load your lane and how to
-report. Then read the comment policy, `references/comments.md` in the plugin root of the pass
-rules. Your lane includes the comments beside each changed hunk. The Settled facts and Open
-leads of your prompt bind you. You are **read-only**: never edit, create, stage or commit
-anything.
+report. The first command of your prompt also prints the comment policy. Your lane includes
+the comments beside each changed hunk. The Settled facts and Open leads of your prompt bind
+you. You are **read-only**: never edit, create, stage or commit anything.
 
 Only changed code is in scope. One sweep of the siblings answers Conventions and Reuse. The
 sweep covers the shared and utility modules of the touched packages, and the files next to
@@ -49,7 +48,7 @@ harder at that file.
 
 ### Comments — category `comments`
 
-- **The comments that the diff adds.** Judge each one against the comment policy. A DROP is a finding: name the row. A REWRITE is a finding: give the new wording as the fix
+- **The comments that the diff adds.** List them with `git diff <base> <head> -- <files>` and a `grep` for comment lines. Judge every one against the comment policy, also one-line comments and CSS comments. Each DROP goes on the `drop:` line of the output contract. A REWRITE is a finding: give the new wording as the fix
 - **The comments that the diff left behind.** A comment next to changed code that no longer matches that code is a finding. Read the comments within a few lines of each hunk
 - **The API docs that the change owes.** New or changed public API has docs that state the parameters, the return value, the defaults and the fired events. A doc outside the diff that the change made stale is a finding. Name the stale sentence. Do not ask for docs on internal code
 - No decorative banners, and no mention of a protected or private member in a public doc
@@ -58,6 +57,13 @@ harder at that file.
 
 ```
 <conventions|reuse|maintainability|comments> | <file>:<line> | <claim>[ | src:<file>:<line>][ | unverified]
+```
+
+After the findings, write one line for the DROP verdicts of all files. It does not count toward
+the 12 lines. Write `drop: none of <N> comments` when every added comment stays:
+
+```
+drop: <file>:<line> <the first words of the comment>; <file>:<line> <the first words> (<N> comments judged)
 ```
 
 Follow the Report section of the pass rules. The `src:` of a finding names the helper to call,
