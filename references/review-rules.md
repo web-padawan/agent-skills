@@ -14,7 +14,8 @@ the passes never see them. Write the plugin root as a literal path too.
   Sort the files into the lanes of pass-rules.md, and count the production lines.
 - **Conventions docs**: list each of these files that exists, in this order:
   `.github/review-instructions.md`, `.github/copilot-instructions.md`, `CONVENTIONS.md`,
-  `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` and `CODING_STANDARDS.md`.
+  `AGENTS.md`, `CONTRIBUTING.md` and `CODING_STANDARDS.md`. Each pass already has the
+  `CLAUDE.md` of the checkout in its context.
 - **Owner rules**: the owner is the owner of the `upstream` remote, else of `origin`. When
   `<plugin root>/owners/<owner>/rules.md` exists, read it once. Its rules extend this file.
 - **Diff facts**: run `<plugin root>/scripts/diff-facts.sh --base <base> --head <head>`. Each
@@ -31,7 +32,7 @@ the passes never see them. Write the plugin root as a literal path too.
   - edits inside existing logic plus a test: fix
   - the same behavior moved or renamed: refactor
   - only tests, docs or build files: chore
-- **Passes**: change and tests, plus code when the skill file asks for it. When no test file,
+- **Passes**: change, code and tests, for every author and every size. When no test file,
   no code file and no binary file changed, drop the tests pass and say so.
 
 ## 2 Facts and leads
@@ -61,21 +62,27 @@ ends its turn idle, and its report does not return.
 | Pass | `subagent_type` | `model` | Lane |
 | --- | --- | --- | --- |
 | change | `agent-skills:change-reviewer` | `opus` | production |
-| code | `agent-skills:code-reviewer` | `sonnet` | production, and the comments beside it |
+| code | `agent-skills:code-reviewer` | `opus` | production, and the comments beside it |
 | tests | `agent-skills:test-reviewer` | `sonnet` | tests, and production for coverage |
 
 Each prompt is this template. Fill every `<...>` and change nothing else. Write `- none` for
 an empty slot. The Settled facts and Open leads are the same in every prompt.
 
+The two `cat` commands carry literal absolute paths. The first one lists `pass-rules.md`, then
+the owner rules when they exist. In the prompt of the code pass, it also lists
+`<plugin root>/references/comments.md`. The second one lists the conventions docs. Omit it
+when the repository has none.
+
 ```
-Pass rules: `<plugin root>/references/pass-rules.md`. Read them first.
-Review: <PR URL, or the branch name> (<pr|self> mode)
+Run these commands first, before you read the diff. They print the rules that you apply:
+1. `cat <plugin root>/references/pass-rules.md <owner rules> <comment policy>`
+2. `cat <conventions docs>`
+
+Review: <PR URL, or the branch name>
 Change type: <fix|feature|refactor|chore>
 Base: `<base SHA>` · Head: `<head SHA>` · Checked out: <yes|no>
 Intent: <the problem and the change, in one to three sentences>
 Your lane: <the lane of the table>
-Conventions docs: <paths, or none>
-Owner rules: <path, or none>
 Effort ceiling: about 25 tool calls. It is a ceiling, not a target.
 
 Settled facts:
@@ -83,8 +90,7 @@ Settled facts:
 Open leads:
 - [owner: <pass>] <lead>
 
-Your findings are the deliverable. Return them as the content of your final message.
-If you have a SendMessage tool, also send them to `main` in the same format.
+Your findings are the deliverable. Return them as your final report.
 Do not write them to a file, and do not end your turn without them.
 ```
 
@@ -103,6 +109,9 @@ Before triage, print one line per pass with its finding count, for example
 report. Launch it again once. If it fails again, answer the questions of its agent file
 yourself, and tag those findings `self-run`. Name a self-run pass in the review.
 
+Each comment on the `drop:` line of the code pass is one finding of the category `comments`.
+Its source is the comment policy.
+
 ## 5 Triage
 
 Triage gives each finding two verdicts. **Valid** says whether the claim is true. **Useful**
@@ -115,8 +124,10 @@ says whether a user meets the defect, and when the author fixes it: `A`, `B` or 
 2. Drop a finding that the verification disproves.
 3. Run the code when a run is cheap. A run beats a second read:
    - Run a test or a probe on the head when it is checked out, or in a temporary worktree.
-   - For a fix, run the changed tests against the production files of the base with
-     `<plugin root>/scripts/ab.sh`. A regression test fails on the base.
+   - For a fix, prove the regression test. Run the changed tests against the production files
+     of the base: `<plugin root>/scripts/ab.sh --ref <base> --path <prod file> ... -- <test command>`.
+     A test that fails on A and passes on B is the regression test. No such test is an A
+     finding of the category `tests`.
    - Use a browser probe for a CSS or shadow DOM claim.
    - For a temporary worktree, run `git worktree add --detach <dir> <head>`. When the
      checkout has `node_modules`, link it into the worktree. Remove the worktree after the run.
@@ -139,6 +150,7 @@ says whether a user meets the defect, and when the author fixes it: `A`, `B` or 
      the released code.
 8. **Judge usefulness.** When all three answers exist, set the tier of §6: A or B. When an
    answer is missing, the finding is a `note`. Write `none` for the missing answer in its entry.
+   A finding with a written source needs no answers, per §6.
    Example: "Extract the loop into a helper" has no trigger and no break, so it is a note.
 9. Drop a finding that the author cannot act on:
    - rigor that the codebase does not follow
@@ -169,8 +181,15 @@ The tier is the useful verdict of a finding with all three answers of §5:
   security break.
 - **B: fix soon, a follow-up PR is fine.** A real defect that does not block the merge, for
   example a rare input or a coverage gap away from the core behavior.
-- **note: no user meets it.** Style, comment noise, member ordering, phrasing, technical
-  debt, structure and "this should be split" recommendations. A note never blocks.
+- **note: no user meets it, and no written source asks for it.** Style, comment noise, member
+  ordering, phrasing, technical debt, structure and "this should be split" recommendations. A
+  note never blocks.
+
+**A written source makes a finding B.** The source is a rule of a conventions doc, a rule of
+the owner rules, a row of the comment policy, or a sibling module that shows the pattern. The
+finding cites it with `src:`, and triage opened the source. Example: "the setter accepts a
+negative size, and the setters of both sibling modules throw" is B. A finding of taste with no
+source stays a note.
 
 For new public API, a later breaking change is the break. The developer who calls the API
 is the exposure. A red CI check answers all three questions. A `chore` needs no answers.
@@ -202,17 +221,18 @@ Each category moves the line too:
 
 - `api`: a promise with consumers that a later change cannot retract without a breaking change
   is A. With no consumer yet, it is B. A path to released behavior with no test is A.
-- `scope`, `reuse` and `maintainability` are notes.
-- `conventions`: a violation that a CI check enforces is A. Other violations are notes.
-- `comments` is a note. An API doc that is wrong about the code is B, because a developer
-  reads it.
+- `scope`, `reuse`, `maintainability` and `comments` are notes without a written source.
+- `conventions`: a violation that a CI check enforces is A. Without a written source, it is a
+  note.
+- `comments`: an API doc that is wrong about the code is B, because a developer reads it.
 - `tests`: answer the three questions for a bug that the head has now. The trigger is an
   input that the shipped code mishandles, and the test does not catch it. Name that input.
 - `tests`: a future regression is not a trigger. Example: "a regression that drops
   `url.search` goes unnoticed" is a note. For a fix, the bug of the fix is the trigger.
 - `tests`: a test that lets a real bug through is A. An assertion that contradicts the intent
   is A. A path that another suite pins is B.
-- `tests`: isolation, flakiness, fixture economy, structure and over-testing are notes.
+- `tests`: isolation, flakiness, fixture economy, structure and over-testing are notes without
+  a written source.
 
 A reader of the PR gets a [Conventional Comment](https://conventionalcomments.org), never a
 tier letter:
@@ -233,3 +253,18 @@ tier letter:
 - A `question` asks. Its discussion says what you checked and what you could not check.
 - Pair every `issue` with its one-line fix.
 - Never post `praise`.
+
+## 7 Second round
+
+Run a second round once, when the change has more than 300 production lines and the first
+round confirmed an A or B finding. Launch only the change pass, with the same prompt. At the
+end of the prompt, add:
+
+```
+Reported in an earlier round:
+- <file>:<line> <claim>
+```
+
+List every finding of the frozen list there, also the accepted ones, the dropped ones and the
+notes. Do not load again, because the head did not change. Triage the new findings into the
+same list.
