@@ -33,33 +33,17 @@ If the PR does not make a point clear, say so. Do not guess.
 
 ## Screening card
 
-On a fork PR, or when the author is not a team member, add this card to the explanation. The
-author is a team member when `gh api orgs/<owner>/members/<login>` succeeds, or when the
-owner rules list the login.
+Add this card to the explanation of every PR:
 
 ```
-- Issue: #<n>, <labels that matter>, <team or contributor>, <age> | none linked
-- Flags: <each flag of the table below, with what it means for this PR> | none
+- Issue: #<n>, <its labels>, <age> | none linked
 - Reach: <the consumers that the diff facts name, the widest first> | none named
 - Claims: <one line per checkable claim of the body, with its status>
 ```
 
-Read the labels of the PR and of the linked issue. The owner rules name the labels of each
-flag. A flag is a fact for the reviewer, not a verdict. `docs/lessons.md` holds the evidence:
-
-| Flag | Means |
-| --- | --- |
-| `behavior-altering` | a breaking label, a `type!:` title or a `BREAKING CHANGE:` footer: a semver call |
-| `feature-no-ac` | a feature of a contributor, and the issue has no acceptance criteria |
-| `low-impact` | the issue has a low impact label. Compare it with the `reach` lines |
-| `a11y` | the issue has an accessibility label. No pass runs a screen reader |
-| `untriaged`, `self-filed` | no team member confirmed the bug |
-
-When another fact matters at the gate, add a line to the card:
-
-- a team PR, a team branch or an assignee on the same issue
-- a maintainer who asked for a discussion in the body or in the issue thread
-- a maintainer who already agreed on the issue. Quote the comment.
+Copy the labels as they are. A label is a fact for the reviewer, not a verdict. When the PR
+is a breaking change by its label, its title or its footer, say so on the first line. When a
+maintainer already agreed or objected in the issue thread, quote the comment there.
 
 Give each checkable claim of the body one status:
 
