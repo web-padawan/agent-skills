@@ -23,28 +23,17 @@ Read it before you add a mechanism, and before you drop a rule that looks like c
 - **Existing threads are a filter and a recall source.** Six of 9 findings of one review were
   already on the PR. A bot claim can be false, so triage verifies an open thread (PR reviews
   4, 7).
-- **Size is a proxy for risk.** The gate offers the quick review first only for a small
-  production diff. The count holds production files and lines, never test files (PR reviews
-  2, 14).
 
-## Gate
+## Flow
 
-- **Decide before you review.** On fork PRs, the most expensive maintainer work was the
-  question "should this exist?". Explain the PR and ask before any pass runs (fork dry run).
-- **Keep a cheap path.** Reviewers picked the single-context review at 9 of 23 gates. It
-  found a blocking issue without a subagent (log audits).
+- **One path for every review.** Eleven of 12 gates on v3 got `Full review`. None got `Quick
+  review` or `Stop`. The author and the size of a PR select no pass (PR reviews 28 to 38).
+- **Explain the PR first.** On fork PRs, the most expensive maintainer work was the question
+  "should this exist?". The explanation prints before the passes start (fork dry run).
 - **The question carries its content.** The open dialog can hide the text above it. A
   reviewer answered a gate without the explanation (PR reviews 16 to 19).
-- **The screening flags are facts, not a verdict.** A verdict hint fired twice in 23 gates,
-  and both times it was wrong (log audit, part 2). The flags:
-  - `behavior-altering` is a semver call.
-  - `feature-no-ac` holds a contributor to the PR template. A team author takes a feature
-    from the backlog, so the flag skips a team author.
-  - `low-impact`: a low impact issue rarely justifies a change to a module that many
-    packages import.
-  - `a11y`: a change with a wide reach needs a test with a screen reader, which no pass runs.
-  - `untriaged` or `self-filed`: no team member confirmed the bug. A team author who files
-    an issue is that confirmation.
+- **A label is a fact, not a verdict.** A verdict hint fired twice in 23 gates, and both
+  times it was wrong (log audit, part 2).
 
 ## Passes
 
@@ -72,6 +61,15 @@ Read it before you add a mechanism, and before you drop a rule that looks like c
   triage matches them without work (PR reviews 3, 8).
 - **An agent handed a list writes a survey.** Give a pass questions, not a list of changes
   to describe (2026-08-27).
+
+- **Name each required document in the first command.** The `Read them first` line of the
+  prompt worked in 27 of 28 passes. The rule one file deeper, to read the conventions docs,
+  worked in 0 of 11 tests passes on sonnet 5.5 (PR reviews 28 to 38).
+- **Measure a pass by what the reviewer writes, not only by what posts.** The code pass was
+  off for team PRs after 4 of 44 posted threads. The reviewer then wrote 11 of 17 manual
+  threads on its topics (PR reviews 28 to 38).
+- **The second round needs only the change pass.** It gave 6 of 12 B findings of a
+  self-review. The second code and tests passes gave none (PR reviews 28 to 38).
 
 ## Triage
 
@@ -144,7 +142,6 @@ Do not add one of these again without new evidence.
 | Deep blocks, `BELOW LINE` and the deep budget | 2026-11-26 | a block holds no finding of its own |
 | `pr-refresh.sh` | 2026-11-26 | `post-review.sh` caught both incidents behind it |
 | `related-prs.sh` | 2026-11-26 | one incident, no use after it |
-| The code pass on a same-repo PR | 2026-11-26 | 4 of 44 posted threads |
 | The smell vocabulary | 2026-11-26 | every reviewed repository has a conventions doc |
 | `docs/contracts.md` | 2026-11-26 | the plan keys moved to `review-plan.sh --help` |
 | `review-plan.sh`, its libs and the context file | 2026-12-12 | the type rules misread `feat!:`, and `undetermined` ran the plan 3 times |
@@ -156,3 +153,6 @@ Do not add one of these again without new evidence.
 | The Report question of self-review | 2026-12-12 | Yes 3 of 3 times |
 | Tier C, `nitpick`, `suggestion` and `todo` | 2026-12-12 | replaced by the note; nitpicks posted in 1 of 4 runs |
 | Code runs in a pass and the fork marker | 2026-12-12 | 0 of 11 pass logs ran code |
+| The review gate, `Quick review` and `--quick` | 2026-12-25 | 0 quick and 0 stop at 12 gates, 28 minutes of waiting |
+| The team check, the allowlist and the screening flags | 2026-12-25 | every PR on v3 came from the team, so no card printed |
+| `--rounds` and the second code and tests passes | 2026-12-25 | 0 new A or B findings in the second round |

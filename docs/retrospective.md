@@ -4,6 +4,43 @@ What each real review run exposed, and what changed because of it. Newest first.
 reads `what the run showed → what changed (commit)`. No skill, agent or script loads this
 file. The lessons are in [`lessons.md`](lessons.md), one line each.
 
+## 2026-12-25 — PR reviews 28 to 38 on v3, and one path for every review
+
+Eleven full reviews of team PRs in web-components (Dec 14 to Dec 25), one carry-over of
+findings (#13722), and one self-review (`feat/side-nav-button`, 346 production lines, 2 rounds).
+
+- The gate got `Full review` 11 times, a free answer once, and `Quick review` or `Stop` 0
+  times. The answers took 28 minutes in total. Quick had 9 of 23 before v3. → no gate, no quick review.
+- The reviewer wrote 17 threads by hand on these PRs. By our own classification, 11 fall under
+  the code pass, 5 under test structure, 1 under behavior. → the code pass runs on every PR.
+- The code pass of the self-review opened neither the comment policy nor the owner rules, and
+  only searched `CONVENTIONS.md` for two names. Its 12 findings gave 1 B, from a lead, and 2
+  notes. The tests pass on sonnet 5.5 opened `CONVENTIONS.md` in 0 of 11 runs. On sonnet 5.6, it
+  did in 2 of 2. → the first commands of the prompt print every required document.
+- §6 made every convention finding a note, and named a convention as a source of an `issue`.
+  → a finding with a written source is B.
+- The second change pass gave 6 of the 12 B findings of the self-review. The second code and
+  tests passes gave none. → one second change pass above 300 production lines, in both skills.
+- All 28 passes delivered through `SubagentHandback`, and none through `SendMessage`. → the
+  template line is gone.
+
+Replay of the code pass on #13686 (`71c6a531e9`) and #13722 (`5412f87451`), against the 8
+manual comments that apply to these heads:
+
+| Run | Found | Tokens |
+| --- | --- | --- |
+| sonnet, documents in the first commands | 0 of 8 | 82k and 57k |
+| opus, same prompt | 0 of 8, 1 near | 141k and 76k |
+| opus, `this.$` owner rule and `drop:` line | 3 of 8 | 129k and 60k |
+
+- The 3 hits come from the `this.$` rule, which was written from these comments. They do not
+  prove recall on another PR.
+- The 4 comment nits were missed in every run. These comments give a reason, and the comment
+  policy retains a reason. → open: a stricter policy is a decision of the reviewer.
+- The `isConnected` nit contradicts `CONVENTIONS.md:13`. The pass was right to clear it.
+- Opus found a missing `style-props.js` import on #13722 that the author added later. Sonnet
+  missed it. Both found the `banner` role that the author removed. → the code pass runs on opus.
+
 ## 2026-12-12 — v3 replay on seven PRs with a known outcome
 
 A replay of the v3 rules on seven PRs with a known outcome, before v3 lands. Load, passes

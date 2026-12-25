@@ -7,7 +7,7 @@ single-plugin marketplace. You install it from a local path. Nothing is publishe
 
 | Skill | Use it for |
 | --- | --- |
-| `pr-review` | A PR from someone else. Explains it, checks the screening facts, reviews it after you confirm with the agent passes or in one context, then posts only what you select. |
+| `pr-review` | A PR from someone else. Explains it, prints the screening facts, reviews it with three agent passes, then posts only what you select. |
 | `self-review` | Your own branch before you open or update a PR. Three agent passes, A / B findings and notes, a `FINDINGS.md` fix list. Never edits code. |
 | `comment-cleanup` | Deletes and shortens comments in a diff, a file or a package. Edits comment lines only. |
 | `screenshot-diff` | Classifies visual test screenshot diffs. Never updates a baseline. |
@@ -32,10 +32,8 @@ Restart the session so that the skills load.
 
 ```
 /agent-skills:pr-review 9042                    # walkthrough, screening, review, optional posting
-/agent-skills:pr-review 9042 --quick            # the same, with a single-context review
 /agent-skills:self-review                       # current branch, type detected
 /agent-skills:self-review --fix                 # force the change type
-/agent-skills:self-review --rounds 3            # up to 3 rounds, stops when one adds no new A or B
 /agent-skills:comment-cleanup --commit HEAD
 /agent-skills:screenshot-diff packages/button
 /agent-skills:work-summary menu-bar --since 2026-08-01 --until 2026-09-30
@@ -49,12 +47,13 @@ Restart the session so that the skills load.
 `self-review` and `pr-review` share one pipeline:
 
 - The Load step of each skill reads the facts with `gh` and `git`, and runs `diff-facts.sh`.
-- The agents in `agents/` run in parallel: change and tests, plus code in self-review and on
-  a fork PR. Each pass reads `references/pass-rules.md` first, and loads its own diff.
+- The three agents in `agents/` run in parallel on every review: change, code and tests. The
+  first commands of each prompt print the rules. Each pass loads its own diff.
+- A change of more than 300 production lines gets a second change pass.
 - `references/review-rules.md` holds the shared steps: Load, facts and leads, the prompt
   template, the roll call, triage, the A / B / note tiers and the Conventional Comments labels.
 - Triage asks three questions of each finding: the trigger, the break and the exposure. A
-  finding without all three answers is a note.
+  finding without all three answers is a note, unless it cites a written source.
 
 `docs/lessons.md` holds the lessons that real runs measured, and the mechanisms that were
 tried and removed. `docs/retrospective.md` records each run. No skill loads them.
@@ -62,9 +61,11 @@ tried and removed. `docs/retrospective.md` records each run. No skill loads them
 The review core works on a repository of any owner. It supports JavaScript and TypeScript
 projects with a root `package.json`, and Java projects with a root `pom.xml`. It reads these
 docs of the repository as its conventions, in this order: `.github/review-instructions.md`,
-`.github/copilot-instructions.md`, `CONVENTIONS.md`, `CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md` and `CODING_STANDARDS.md`. The passes read them whole. Rules, facts and
-screening labels for the repositories of one owner live in an owner directory (see Config). `owners/vaadin/` holds those of Vaadin.
+`.github/copilot-instructions.md`, `CONVENTIONS.md`, `AGENTS.md`,
+`CONTRIBUTING.md` and `CODING_STANDARDS.md`. The passes read them whole, and get the
+`CLAUDE.md` of the checkout from Claude Code. Rules and
+facts for the repositories of one owner live in an owner directory (see Config).
+`owners/vaadin/` holds those of Vaadin.
 
 Other skills share files with the review pipeline. `comment-cleanup` reads
 `references/comments.md`, and `work-summary` calls `gh-context.sh`. `issue-draft` reads the
@@ -99,12 +100,12 @@ The exit codes are 0 for success, 1 for failed work, and 2 for a usage or guard 
 An owner directory holds what applies only to the repositories of one GitHub owner:
 
 - `facts/*.sh`: fact packs that `diff-facts.sh` runs. `diff-facts.sh --help` gives the contract of a pack
-- `rules.md`: review rules, the screening labels, the team allowlist and the advisory CI checks. The passes and triage read them
+- `rules.md`: review rules and the advisory CI checks. The passes and triage read them
 
 The owner is the owner of the `upstream` remote, else of `origin`. The lookup reads
 `$REVIEW_SKILLS_CONFIG_DIR/<owner>/` first. The default of that variable is
 `~/.config/agent-skills`. Then it reads `owners/<owner>/` of this plugin. Without an owner
-directory, only the generic facts and screening rules apply.
+directory, only the generic facts and rules apply.
 
 To add an owner, create `~/.config/agent-skills/<owner>/` with either part. `diff-facts.sh`
 prints `fact_packs:`, so a review shows what it loaded. A directory
