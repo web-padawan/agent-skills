@@ -11,6 +11,8 @@ The review of a vaadin repository reads these rules in its Load step. They exten
 ## From agents/code-reviewer.md
 
 - Comments: no comment longer than 1 line in a CSS file.
+- Web components: an element of the own shadow template has an `id`, and the code reads it as
+  `this.$.<id>`. A `shadowRoot.querySelector` call for such an element is a finding. Cite this rule.
 
 ## From references/review-rules.md
 
@@ -21,19 +23,4 @@ The review of a vaadin repository reads these rules in its Load step. They exten
   `git show v25.4.0-rc1:<path>`. A newer local checkout is not the pinned code.
 - The configuration to check in a routed `(design)` question is the theme.
 - A `(parity)` question names the wrapper API that the change must match, for example of Flow or React.
-
-## From skills/pr-review/references/understand.md
-
-- Team members: the members of the `vaadin` organization, and also `DiegoCardoso`,
-  `alvarezguille` and `platosha`.
-- The labels of each flag of the screening card:
-
-| Flag | Labels |
-| --- | --- |
-| `behavior-altering` | `behavior altering change`, `breaking change` |
-| `low-impact` | `Impact: Low` |
-| `a11y` | `a11y`, `accessibility` |
-| `untriaged` | none of `Severity: *`, `Impact: *`, `known issue`, `regression` |
-| `feature-no-ac` | the issue body has no `acceptance criteria` heading |
-
 - `SonarCloud Code Analysis` is an advisory check. Its red state is not an A.
